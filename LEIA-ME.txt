@@ -1,0 +1,20 @@
+JOGOS DE INTEGRAÇÃO
+Guerra de Tinta (paintball 2D) e Morro Acima (corrida em morros), no navegador.
+
+TESTE RÁPIDO (só a corrida, um jogador, sem instalar nada)
+  Abra o arquivo prototipo.html no navegador do computador.
+
+JOGO COMPLETO (multiplayer)
+  1. Instale o Node.js (versão LTS): https://nodejs.org
+  2. No Windows, dê dois cliques em iniciar.bat
+     (no Mac ou Linux: abra o terminal nesta pasta e rode "node server.js")
+  3. Abra http://localhost:3000 no navegador.
+  4. Quem estiver na mesma rede entra pelo endereço "Na rede" que aparece na janela.
+     Se o Windows perguntar sobre o firewall, permita em redes privadas.
+  5. Uma pessoa cria a sala e passa o código de 4 letras para os outros.
+  Para encerrar, feche a janela.
+
+CONTROLES
+  Guerra de Tinta: WASD move, mouse mira, clique atira.
+  Morro Acima: seta direita ou D acelera, seta esquerda ou A freia.
+  No ar, acelerar levanta a frente e frear abaixa.

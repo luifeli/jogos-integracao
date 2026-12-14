@@ -1,0 +1,98 @@
+// node teste.js — carro sem upgrade termina todos os mapas, e o servidor roda os dois jogos.
+const assert = require('assert');
+const { spawn } = require('child_process');
+const WebSocket = require('ws');
+const F = require('./public/fisica.js');
+
+// dois pilotos sem upgrade: o afobado só acelera, o cuidadoso nivela no ar
+function correr(id, m, piloto, tipo) {
+  let c = F.criarCarro(m, {}, 120, tipo), t = 0, capotes = 0, proximo = 0, giros = 0, saltos = 0, maior = 0;
+  const galoes = F.galoes(m), meio = () => (c.a.x + c.b.x) / 2;
+  while (meio() < m.len && t < 140) {
+    F.passo(m, c, piloto(c, Math.atan2(c.b.y - c.a.y, c.b.x - c.a.x)));
+    t += F.DT;
+    if (c.premio) { giros += c.premio.giros; if (c.premio.altura >= F.SALTO_ALTO) saltos++; maior = Math.max(maior, c.premio.altura); }
+    if (meio() > galoes[proximo]) { c.fuel = c.tanque; proximo++; }
+    if (c.capotou) { capotes++; c = F.reerguer(m, c); t += 2; }
+    assert(Number.isFinite(meio()), id + ': física explodiu');
+    if (c.fuel <= 0 && Math.abs(c.a.x - c.a.px) < 0.05) break;
+  }
+  return { fim: meio() >= m.len, x: meio() | 0, t: t | 0, capotes, fuel: c.fuel | 0, giros, saltos, maior };
+}
+const afobado = () => ({ gas: true, freio: false });
+const cuidadoso = (c, ang) => c.noChao ? { gas: ang < 1.2, freio: false } : { gas: ang < -0.2, freio: ang > 0.3 };
+
+// cada veículo em cada mapa, 15 sorteios: nenhum pode ficar impossível
+for (const tipo of Object.keys(F.VEICULOS)) {
+  let capA = 0, capB = 0, giros = 0, saltos = 0, maior = 0;
+  const travadas = [], N = 15;
+  for (const [id, base] of Object.entries(F.MAPAS)) {
+    for (let semente = 1; semente <= N; semente++) {
+      const m = F.sortear(base, semente * 7919);
+      const a = correr(id, m, afobado, tipo), b = correr(id, m, cuidadoso, tipo);
+      capA += a.capotes; capB += b.capotes;
+      giros += a.giros + b.giros; saltos += a.saltos + b.saltos; maior = Math.max(maior, a.maior, b.maior);
+      if (!a.fim && !b.fim) travadas.push(`${id}#${semente} x=${Math.max(a.x, b.x)}`);
+    }
+  }
+  const n = N * Object.keys(F.MAPAS).length;
+  console.log(tipo.padEnd(9), `capotagens ${(capA / n).toFixed(1)}/${(capB / n).toFixed(1)}  giros ${(giros / n / 2).toFixed(2)}  saltos altos ${(saltos / n / 2).toFixed(1)}  maior ${maior.toFixed(1)}m  travadas ${travadas.length}`, travadas.slice(0, 4).join(' '));
+  assert.strictEqual(travadas.length, 0, tipo + ': há pista impossível');
+}
+const h = s => F.altura(F.sortear(F.MAPAS.lua, s), 5000);
+assert.strictEqual(h(1), h(1));
+assert.notStrictEqual(h(1), h(2));
+
+const PORT = 3457;
+const srv = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT, OFICINA_S: 1 } });
+const cliente = () => new Promise(ok => {
+  const ws = new WebSocket('ws://localhost:' + PORT), fila = [];
+  ws.on('message', d => fila.push(JSON.parse(d)));
+  ws.envia = m => ws.send(JSON.stringify(m));
+  ws.espera = async tipo => {
+    for (let i = 0; i < 500; i++) {
+      const k = fila.findIndex(m => m.t === tipo);
+      if (k >= 0) return fila.splice(0, k + 1).pop();
+      await new Promise(r => setTimeout(r, 10));
+    }
+    throw new Error('sem mensagem ' + tipo);
+  };
+  ws.on('open', () => ok(ws));
+});
+
+srv.stdout.once('data', async () => {
+  try {
+    for (const jogo of ['tinta', 'corrida']) {
+      const a = await cliente(), b = await cliente();
+      a.envia({ t: 'criar', jogo, nome: 'Ana' });
+      const { codigo } = await a.espera('sala');
+      b.envia({ t: 'entrar', codigo: codigo.toLowerCase(), nome: 'Beto' });
+      assert.strictEqual((await b.espera('sala')).jogadores.length, 2);
+      b.envia({ t: 'veiculo', v: 'moto' });
+      a.envia({ t: 'comecar', minutos: 2, mapas: ['lua', 'invalido', 'neve'] });
+      if (jogo === 'tinta') {
+        assert.strictEqual((await b.espera('estado')).jogadores.length, 2);
+      } else {
+        const f = await b.espera('fase');
+        assert.deepStrictEqual([f.mapa, f.total], ['lua', 2]);
+        await new Promise(r => setTimeout(r, f.espera + 100));
+        b.envia({ t: 'manobra', giros: 1, altura: 5 });
+        a.envia({ t: 'chegou' });
+        b.envia({ t: 'parou' });
+        const r = await b.espera('resultado');
+        assert.strictEqual(r.ranking[0].nome, 'Ana');
+        assert.strictEqual(r.ranking[1].tempo, null);
+        assert.strictEqual(r.premios.length, 2);
+        b.envia({ t: 'up', item: 'motor' });
+        let s;
+        do s = await b.espera('sala'); while (!s.jogadores[1].up.motor);
+        assert.deepStrictEqual([s.jogadores[1].veiculo, s.jogadores[1].pontos], ['moto', 3]);
+        assert.strictEqual((await a.espera('fase')).mapa, 'lua'); // fase 1, já lida por b
+        assert.strictEqual((await a.espera('fase')).mapa, 'neve'); // começa sozinha depois da oficina
+      }
+      a.close(); b.close();
+    }
+    console.log('OK');
+  } catch (e) { console.error(e); process.exitCode = 1; }
+  srv.kill();
+});

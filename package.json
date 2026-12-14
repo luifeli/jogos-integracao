@@ -1,0 +1,11 @@
+{
+  "name": "jogos-integracao",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node teste.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  }
+}

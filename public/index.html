@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Jogos de Integração</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  body { margin: 0; font: 16px system-ui, sans-serif; background: #1b1e2b; color: #eee; overflow: hidden; }
+  canvas { position: fixed; inset: 0; display: none; touch-action: none; }
+  .painel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #262a3d; padding: 24px; border-radius: 14px; width: min(440px, 94vw); max-height: 94vh; overflow: auto; text-align: center; box-shadow: 0 10px 40px #0008; }
+  h1, h2 { margin: 0 0 14px; }
+  input, select, button { font: inherit; padding: 10px; border-radius: 8px; border: 0; margin: 4px; }
+  input { user-select: text; }
+  button { background: #ffb703; color: #222; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  ul, ol { list-style: none; padding: 0; margin: 10px 0; }
+  li { padding: 3px; }
+  .codigo { font-size: 44px; font-weight: 800; letter-spacing: 8px; user-select: text; }
+  .pedal { position: fixed; bottom: 20px; width: 110px; height: 110px; border-radius: 50%; opacity: .7; display: none; touch-action: none; z-index: 2; }
+  [hidden] { display: none !important; }
+  .escolhas button { background: #3a3f5a; color: #eee; min-width: 120px; }
+  .escolhas button.sel { background: #ffb703; color: #222; }
+  .escolhas button b { display: block; font-size: 30px; }
+  .escolhas small { display: block; font-weight: 400; font-size: 11px; }
+  #upou { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 26px; font-weight: 800; z-index: 3; pointer-events: none; text-shadow: 0 2px 8px #000; opacity: 0; }
+  #upou b { display: block; font-size: 110px; }
+  #upou.anima { animation: upou 1.4s ease-out; }
+  @keyframes upou { 0% { opacity: 0; scale: .3 } 20% { opacity: 1; scale: 1.2 } 70% { opacity: 1; scale: 1 } 100% { opacity: 0; translate: 0 -80px } }
+</style>
+</head>
+<body>
+<canvas id="tela"></canvas>
+
+<div class="painel" id="menu">
+  <h1>Jogos de Integração</h1>
+  <input id="nome" placeholder="Seu nome" maxlength="14">
+  <div><button data-criar="tinta">Criar Guerra de Tinta</button><button data-criar="corrida">Criar Morro Acima</button></div>
+  <div><input id="codigo" placeholder="Código" maxlength="4" size="6"><button id="entrar">Entrar na sala</button></div>
+  <p id="erro"></p>
+</div>
+
+<div class="painel" id="lobby" hidden>
+  <h2 id="titulo"></h2>
+  <div class="codigo" id="cod"></div>
+  <ul id="lista"></ul>
+  <div id="veiculos" class="escolhas"></div>
+  <div id="opcoes">
+    <div id="opTinta">Duração: <select id="minutos"><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option></select></div>
+    <div id="opCorrida">
+      <div>Monte as fases (na ordem):</div>
+      <div id="botoesMapa"></div>
+      <ol id="fases"></ol>
+      <button id="limpar">Limpar fases</button>
+    </div>
+    <button id="comecar">Começar</button>
+  </div>
+  <p id="aguarde">Esperando o dono da sala começar…</p>
+  <p id="ajuda"></p>
+</div>
+
+<div class="painel" id="resultado" hidden>
+  <h2 id="resTitulo"></h2>
+  <ol id="resLista"></ol>
+  <div id="oficina">
+    <p id="creditos"></p>
+    <div id="botoesUp" class="escolhas"></div>
+    <div id="veicOficina" class="escolhas"></div>
+    <p id="relogio"></p>
+  </div>
+  <button id="voltar">Voltar à sala</button>
+</div>
+
+<div id="upou"></div>
+<button class="pedal" id="freio" style="left:20px">FREIO<br>← A</button>
+<button class="pedal" id="gas" style="right:20px">ACELERA<br>→ D</button>
+
+<script src="fisica.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const tela = $('tela'), ctx = tela.getContext('2d');
+const redim = () => { tela.width = innerWidth; tela.height = innerHeight; };
+addEventListener('resize', redim); redim();
+
+let ws, eu = 0, sala = null, arena, paredes, fases = [];
+const jogos = {}; // preenchido por paintball.js e corrida.js
+const enviar = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+const mostrar = (...ids) => ['menu', 'lobby', 'resultado'].forEach(i => $(i).hidden = !ids.includes(i));
+const item = (pai, texto, cor) => {
+  const li = document.createElement('li');
+  li.textContent = texto;
+  if (cor) li.style.color = cor;
+  pai.append(li);
+};
+// ícones dos upgrades já comprados, ex.: ⚙️2 🛞1
+const icones = up => Object.entries(up).map(([k, n]) => F.UPGRADES[k].icone + n).join(' ');
+const botao = (pai, texto, acao) => {
+  const b = document.createElement('button');
+  b.textContent = texto; b.onclick = acao;
+  pai.append(b);
+  return b;
+};
+
+function conectar(msg) {
+  msg.nome = $('nome').value;
+  if (ws) ws.close();
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => enviar(msg);
+  ws.onmessage = e => receber(JSON.parse(e.data));
+  ws.onclose = () => { if (sala) { alert('Conexão perdida'); location.reload(); } };
+}
+document.querySelectorAll('[data-criar]').forEach(b => b.onclick = () => conectar({ t: 'criar', jogo: b.dataset.criar }));
+$('entrar').onclick = () => conectar({ t: 'entrar', codigo: $('codigo').value });
+
+function receber(m) {
+  if (m.t === 'erro') $('erro').textContent = m.msg;
+  else if (m.t === 'oi') { eu = m.id; arena = m.arena; paredes = m.paredes; }
+  else if (m.t === 'sala') atualizarSala(m);
+  else if (sala) jogos[sala.jogo].receber(m);
+}
+
+function atualizarSala(s) {
+  const anterior = sala && sala.estado;
+  sala = s;
+  const dono = s.dono === eu, corrida = s.jogo === 'corrida';
+  $('titulo').textContent = corrida ? 'Morro Acima' : 'Guerra de Tinta';
+  $('cod').textContent = s.codigo;
+  $('lista').replaceChildren();
+  s.jogadores.forEach(j => item($('lista'), (corrida ? F.VEICULOS[j.veiculo].icone + ' ' : '') + j.nome + (j.id === s.dono ? ' (dono)' : '') + ' ' + icones(j.up), j.cor));
+  $('opcoes').hidden = !dono;
+  $('aguarde').hidden = dono;
+  $('opTinta').hidden = corrida;
+  $('opCorrida').hidden = !corrida;
+  $('veiculos').hidden = !corrida;
+  $('ajuda').textContent = corrida
+    ? 'Teclado: → ↑ D W aceleram; ← ↓ A S freiam. No ar, acelerar levanta a frente e frear abaixa. Giro completo +2 pontos, salto alto +1 (só se pousar bem).'
+    : 'Mover: WASD. Mirar: mouse. Atirar: clique. 3 tintas eliminam.';
+  if ((!anterior && s.estado !== 'jogando') || (s.estado === 'lobby' && anterior !== 'lobby')) mostrar('lobby');
+  if (s.estado === 'jogando') { mostrar(); jogos.tinta.iniciar(); }
+  if (corrida) jogos.corrida.sala();
+}
+
+$('voltar').onclick = () => mostrar('lobby');
+$('comecar').onclick = () => enviar({ t: 'comecar', minutos: +$('minutos').value, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
+
+const desenharFases = () => {
+  $('fases').replaceChildren();
+  (fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3)).forEach((k, i) => item($('fases'), `${i + 1}. ${F.MAPAS[k].nome}`));
+};
+Object.entries(F.MAPAS).forEach(([k, m]) => botao($('botoesMapa'), '+ ' + m.nome, () => { if (fases.length < 12) fases.push(k); desenharFases(); }));
+$('limpar').onclick = () => { fases = []; desenharFases(); };
+desenharFases();
+</script>
+<script src="paintball.js"></script>
+<script src="corrida.js"></script>
+</body>
+</html>
