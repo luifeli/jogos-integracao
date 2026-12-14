@@ -4,10 +4,12 @@ const path = require('path');
 const os = require('os');
 const { WebSocketServer } = require('ws');
 const F = require('./public/fisica.js');
+const A = require('./public/arena.js');
+const BOTS = require('./bots.js');
 
 const PORT = process.env.PORT || 3000;
 const OFICINA_S = Number(process.env.OFICINA_S) || 30; // tempo para upgrade entre fases
-const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js' };
+const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js' };
 
 const server = http.createServer((req, res) => {
   const nome = ARQUIVOS[req.url.split('?')[0]];
@@ -21,9 +23,9 @@ const CORES = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4',
 const salas = new Map();
 const enviar = (p, msg) => { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); };
 const todos = (sala, msg) => sala.jogadores.forEach(p => enviar(p, msg));
-const publico = p => ({ id: p.id, nome: p.nome, cor: p.cor, veiculo: p.veiculo, pontos: p.pontos, up: p.up, creditos: p.creditos });
+const publico = p => ({ bot: !!p.nivel, id: p.id, nome: p.nome, cor: p.cor, veiculo: p.veiculo, pontos: p.pontos, up: p.up, creditos: p.creditos, pronto: !!p.pronto });
 const lobby = sala => todos(sala, {
-  t: 'sala', codigo: sala.codigo, jogo: sala.jogo, estado: sala.estado, dono: sala.dono,
+  t: 'sala', codigo: sala.codigo, jogo: sala.jogo, fixo: sala.fixo, estado: sala.estado, dono: sala.dono,
   jogadores: [...sala.jogadores.values()].map(publico),
 });
 
@@ -50,36 +52,129 @@ function nascer(sala, p) {
   }
   [p.x, p.y] = melhor || [100, 100];
   p.vida = 3; p.morto = 0;
+  p.ef = {}; p.escudo = false; // ef: segundos que faltam de cada poder ou armadilha
 }
 
-function tickTinta(sala, dt) {
-  sala.tempo -= dt;
-  sala.jogadores.forEach(p => {
-    if (p.vida <= 0) { if ((p.morto -= dt) <= 0) nascer(sala, p); return; }
-    const i = p.input;
-    let dx = (i.d ? 1 : 0) - (i.a ? 1 : 0), dy = (i.s ? 1 : 0) - (i.w ? 1 : 0);
-    const n = Math.hypot(dx, dy) || 1;
-    dx = dx / n * 240 * dt; dy = dy / n * 240 * dt;
-    if (!naParede(p.x + dx, p.y, 16)) p.x += dx;
-    if (!naParede(p.x, p.y + dy, 16)) p.y += dy;
-    p.recarga -= dt;
-    if (i.tiro && p.recarga <= 0) {
-      p.recarga = 0.35;
-      sala.tiros.push({ x: p.x, y: p.y, vx: Math.cos(i.ang) * 700, vy: Math.sin(i.ang) * 700, dono: p.id, cor: p.cor });
-    }
-  });
+// lugar livre para um poder ou armadilha, longe dos jogadores e dos outros itens
+function lugarLivre(sala) {
+  for (let i = 0; i < 200; i++) {
+    const x = 60 + Math.random() * (ARENA.w - 120), y = 60 + Math.random() * (ARENA.h - 120);
+    if (naParede(x, y, 34)) continue;
+    if ([...sala.jogadores.values(), ...sala.itens].some(o => Math.hypot(o.x - x, o.y - y) < 150)) continue;
+    return { x, y };
+  }
+  return { x: ARENA.w / 2, y: 100 };
+}
 
-  const manchas = [];
+function espalhar(sala, poderes, armadilhas) {
+  sala.itens = [];
+  const criar = (tipos, quantos, armadilha) => {
+    const nomes = Object.keys(tipos);
+    for (let i = 0; i < quantos; i++) sala.itens.push({ ...lugarLivre(sala), tipo: nomes[i % nomes.length], armadilha, volta: 0 });
+  };
+  if (poderes) criar(A.PODERES, 6, false);
+  if (armadilhas) criar(A.ARMADILHAS, 6, true);
+}
+
+function atirar(sala, p, x, y, ang, som) {
+  const fofo = !!p.ef.ursinho, vel = fofo ? 380 : 700; // ursinho sai da ponta da arma, mais devagar para dar para ver
+  if (fofo) { x += Math.cos(ang) * 40; y += Math.sin(ang) * 40; }
+  sala.disparos.push([p.id, fofo ? 'fofinho' : som, x | 0, y | 0]);
+  sala.tiros.push({ x, y, vx: Math.cos(ang) * vel, vy: Math.sin(ang) * vel, dono: p.id, cor: p.cor, r: p.ef.gigante ? 15 : 5, fofo, idade: 0 });
+}
+
+const temVisao = (a, b) => {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 20);
+  for (let i = 1; i < n; i++) if (naParede(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n, 5)) return false;
+  return true;
+};
+
+// drone gira em volta do dono e atira no inimigo mais próximo que ele enxergar
+function voarDrone(sala, p, dt) {
+  p.giroDrone = (p.giroDrone || 0) + dt * 3;
+  const d = { x: p.x + Math.cos(p.giroDrone) * 46, y: p.y + Math.sin(p.giroDrone) * 46 };
+  p.drone = d;
+  if ((p.recargaDrone = (p.recargaDrone || 0) - dt) > 0) return;
+  const alvo = [...sala.jogadores.values()]
+    .filter(o => o !== p && o.vida > 0 && Math.hypot(o.x - p.x, o.y - p.y) < 320 && temVisao(d, o))
+    .sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y))[0];
+  if (!alvo) return;
+  p.recargaDrone = 0.7;
+  atirar(sala, p, d.x, d.y, Math.atan2(alvo.y - d.y, alvo.x - d.x), 'estalo');
+}
+
+function pegarItens(sala, dt) {
+  for (const it of sala.itens) {
+    if (it.volta > 0) {
+      if ((it.volta -= dt) <= 0) Object.assign(it, lugarLivre(sala));
+      continue;
+    }
+    for (const p of sala.jogadores.values()) {
+      if (p.vida <= 0 || p.ef.urso || p.ef.banana || Math.hypot(p.x - it.x, p.y - it.y) > (it.armadilha ? 30 : 34)) continue;
+      const def = (it.armadilha ? A.ARMADILHAS : A.PODERES)[it.tipo];
+      if (it.tipo === 'escudo') p.escudo = true;
+      else p.ef[it.tipo] = def.seg;
+      if (it.tipo === 'banana') { // escorrega na direção em que vinha
+        const i = p.input, dx = (i.d ? 1 : 0) - (i.a ? 1 : 0), dy = (i.s ? 1 : 0) - (i.w ? 1 : 0);
+        p.escorrega = dx || dy ? Math.atan2(dy, dx) : i.ang;
+      }
+      it.volta = it.armadilha ? 12 : 8;
+      todos(sala, { t: 'pegou', tipo: it.tipo, armadilha: it.armadilha, id: p.id, nome: p.nome });
+      break;
+    }
+  }
+}
+
+
+function tickTinta(sala, dt) {
+  const contando = sala.espera > 0; // contagem regressiva: ninguém se mexe
+  if (contando) sala.espera -= dt;
+  else {
+    sala.tempo -= dt;
+    sala.jogadores.forEach(p => {
+      if (p.vida <= 0) { if ((p.morto -= dt) <= 0) nascer(sala, p); return; }
+      for (const k in p.ef) if ((p.ef[k] -= dt) <= 0) delete p.ef[k];
+      p.recarga -= dt;
+      if (p.ef.drone) voarDrone(sala, p, dt);
+      if (p.ef.urso) return; // abraçado: não anda nem atira
+      if (p.ef.banana) { // desliza um instante, depois fica no chão até levantar
+        if (p.ef.banana > A.ARMADILHAS.banana.seg - 0.6) {
+          const x = p.x + Math.cos(p.escorrega) * 260 * dt, y = p.y + Math.sin(p.escorrega) * 260 * dt;
+          if (!naParede(x, y, 16)) { p.x = x; p.y = y; }
+        }
+        return;
+      }
+      if (p.nivel) BOTS.pensar(sala, p, dt, { naParede, temVisao, arena: ARENA });
+      const i = p.input, passo = (p.ef.turbo ? 390 : 240) * dt;
+      let dx = (i.d ? 1 : 0) - (i.a ? 1 : 0), dy = (i.s ? 1 : 0) - (i.w ? 1 : 0);
+      const n = Math.hypot(dx, dy) || 1;
+      dx = dx / n * passo; dy = dy / n * passo;
+      if (!naParede(p.x + dx, p.y, 16)) p.x += dx;
+      if (!naParede(p.x, p.y + dy, 16)) p.y += dy;
+      if ((i.tiro || p.ef.rajada) && p.recarga <= 0) {
+        p.recarga = p.ef.rajada ? 0.14 : 0.35;
+        atirar(sala, p, p.x, p.y, i.ang, p.som);
+      }
+    });
+    pegarItens(sala, dt);
+  }
+
+  const manchas = [], disparos = sala.disparos.splice(0);
   sala.tiros = sala.tiros.filter(t => {
     for (let s = 0; s < 3; s++) { // subpassos para não atravessar
       t.x += t.vx * dt / 3; t.y += t.vy * dt / 3;
-      if (naParede(t.x, t.y, 5)) { manchas.push([t.x | 0, t.y | 0, t.cor]); return false; }
+      if (naParede(t.x, t.y, 5)) { if (!t.fofo) manchas.push([t.x | 0, t.y | 0, t.cor]); return false; }
       for (const p of sala.jogadores.values()) {
-        if (p.id === t.dono || p.vida <= 0 || Math.hypot(p.x - t.x, p.y - t.y) > 21) continue;
+        if (p.id === t.dono || p.vida <= 0 || Math.hypot(p.x - t.x, p.y - t.y) > 16 + t.r) continue;
+        const autor = sala.jogadores.get(t.dono);
+        const envolvidos = autor ? [autor, p] : [p];
+        if (t.fofo) { envolvidos.forEach(q => enviar(q, { t: 'fofo' })); return false; }
+        if (p.escudo) { p.escudo = false; envolvidos.forEach(q => enviar(q, { t: 'escudo' })); return false; }
         manchas.push([t.x | 0, t.y | 0, t.cor]);
+        // quem acertou e quem levou ouvem o grito escolhido pelo atirador
+        if (autor) for (const q of envolvidos) enviar(q, { t: 'acerto', frase: autor.frase, levou: q === p });
         if (--p.vida === 0) {
           p.morto = 2;
-          const autor = sala.jogadores.get(t.dono);
           if (autor) { autor.pontos++; todos(sala, { t: 'abate', de: autor.nome, em: p.nome }); }
         }
         return false;
@@ -88,10 +183,17 @@ function tickTinta(sala, dt) {
     return true;
   });
 
+  const decimo = v => Math.ceil(v * 10) / 10;
   todos(sala, {
-    t: 'estado', tempo: Math.max(0, sala.tempo), manchas,
-    tiros: sala.tiros.map(t => [t.x | 0, t.y | 0, t.cor]),
-    jogadores: [...sala.jogadores.values()].map(p => ({ id: p.id, nome: p.nome, cor: p.cor, x: p.x | 0, y: p.y | 0, ang: p.input.ang, vida: p.vida, pontos: p.pontos })),
+    t: 'estado', tempo: Math.max(0, sala.tempo), manchas, disparos,
+    espera: Math.max(0, sala.espera), extras: sala.extras,
+    itens: sala.itens.filter(i => i.volta <= 0).map(i => [i.x | 0, i.y | 0, i.tipo]),
+    tiros: sala.tiros.map(t => [t.x | 0, t.y | 0, t.cor, t.r, t.fofo ? 1 : 0, decimo(t.idade += dt)]),
+    jogadores: [...sala.jogadores.values()].map(p => ({
+      id: p.id, nome: p.nome, cor: p.cor, x: p.x | 0, y: p.y | 0, ang: p.input.ang, vida: p.vida, pontos: p.pontos,
+      escudo: p.escudo, ef: Object.fromEntries(Object.entries(p.ef).map(([k, v]) => [k, decimo(v)])),
+      drone: p.ef.drone && p.drone ? [p.drone.x | 0, p.drone.y | 0] : null,
+    })),
   });
   if (sala.tempo <= 0) { sala.estado = 'fim'; todos(sala, { t: 'fim' }); lobby(sala); }
 }
@@ -101,12 +203,14 @@ function proximaFase(sala) {
   sala.fase++;
   sala.semente = Math.random() * 2 ** 32 >>> 0; // morros novos a cada fase
   sala.estado = 'correndo';
+  sala.folga = 0;
   sala.inicio = Date.now() + 3000; // contagem regressiva
-  sala.limite = sala.inicio + 150000;
+  sala.limite = sala.inicio + 180000;
   sala.chegadas = [];
   sala.jogadores.forEach(p => { p.fim = false; p.giros = 0; p.salto = 0; });
   lobby(sala);
   sala.jogadores.forEach(p => enviar(p, msgFase(sala)));
+  sala.jogadores.forEach(p => { if (p.nivel) BOTS.largar(sala, p); });
 }
 const msgFase = sala => ({ t: 'fase', i: sala.fase, total: sala.mapas.length, mapa: sala.mapas[sala.fase], semente: sala.semente, espera: Math.max(0, sala.inicio - Date.now()) });
 
@@ -127,24 +231,72 @@ function encerrarFase(sala) {
   premiar('salto', p => `🚀 Salto mais alto: ${p.nome} (${p.salto.toFixed(1)} m)`);
   sala.estado = sala.fase + 1 >= sala.mapas.length ? 'fim' : 'resultado';
   sala.oficinaAte = Date.now() + OFICINA_S * 1000;
+  sala.jogadores.forEach(p => {
+    p.pronto = !!p.nivel; // bots estão sempre prontos e já gastam os upgrades
+    const itens = Object.keys(F.UPGRADES);
+    while (p.nivel && p.creditos > 0) { const k = itens[Math.random() * itens.length | 0]; p.creditos--; p.up[k] = Math.min(F.MAX_NIVEL, (p.up[k] || 0) + 1); }
+  });
   todos(sala, { t: 'resultado', ranking, premios, oficina: OFICINA_S });
   lobby(sala);
 }
 
 function checarFase(sala) {
-  if (sala.estado === 'resultado' && Date.now() >= sala.oficinaAte) return proximaFase(sala);
+  // próxima fase quando todos estão prontos ou o tempo acaba (quem entrou agora não trava: pronto indefinido)
+  if (sala.estado === 'resultado' && (Date.now() >= sala.oficinaAte || [...sala.jogadores.values()].every(p => p.pronto !== false))) return proximaFase(sala);
   if (sala.estado !== 'correndo') return;
   if (Date.now() > sala.limite || [...sala.jogadores.values()].every(p => p.fim)) encerrarFase(sala);
 }
 
+function chegar(sala, p) {
+  p.fim = true;
+  sala.chegadas.push({ id: p.id, nome: p.nome, tempo: (Date.now() - sala.inicio) / 1000, hora: Date.now() });
+  if (sala.chegadas.length === 1) sala.limite = Math.min(sala.limite, Date.now() + 75000);
+  todos(sala, { t: 'chegada', lista: sala.chegadas, resta: (sala.limite - Date.now()) / 1000 });
+}
+
+function correrBots(sala, dt) {
+  if (sala.estado !== 'correndo' || Date.now() < sala.inicio) return;
+  const todosJogadores = [...sala.jogadores.values()];
+  // quem treina não precisa esperar os bots: 15s depois do último humano a fase fecha
+  if (todosJogadores.every(p => p.nivel || p.fim)) sala.limite = Math.min(sala.limite, sala.folga ||= Date.now() + 15000);
+  for (const p of todosJogadores) {
+    if (!p.nivel || p.fim) continue;
+    const chegou = BOTS.dirigir(p, dt);
+    todos(sala, BOTS.posicao(p));
+    if (chegou) chegar(sala, p);
+  }
+}
+
+// troca os bots da sala pelos pedidos pelo dono
+function montarBots(sala, quantos, nivel) {
+  sala.jogadores.forEach(p => { if (p.nivel) sala.jogadores.delete(p.id); });
+  const n = Number.isInteger(quantos) ? Math.max(0, Math.min(BOTS.NOMES.length, quantos)) : 0;
+  const veiculos = Object.keys(F.VEICULOS);
+  for (let i = 0; i < n; i++) {
+    const p = novoJogador({ readyState: 0 });
+    p.nivel = Object.hasOwn(BOTS.NIVEIS, nivel) ? nivel : 'medio';
+    p.nome = '🤖 ' + BOTS.NOMES[i];
+    p.cor = corLivre(sala);
+    p.veiculo = sala.fixo || veiculos[Math.random() * veiculos.length | 0];
+    p.input = { ang: 0 };
+    sala.jogadores.set(p.id, p);
+  }
+}
+
 // ---------- conexões ----------
 function comecar(sala, m) {
+  montarBots(sala, m.bots, m.nivel);
   sala.jogadores.forEach(p => { p.pontos = 0; p.creditos = 0; p.up = {}; });
   if (sala.jogo === 'tinta') {
     sala.estado = 'jogando';
     sala.tempo = [2, 3, 5].includes(m.minutos) ? m.minutos * 60 : 180;
     sala.tiros = [];
+    sala.disparos = [];
+    sala.itens = [];
+    sala.extras = { poderes: !!m.poderes, armadilhas: !!m.armadilhas };
+    sala.espera = m.poderes || m.armadilhas ? 12 : 3; // tempo maior para ler a explicação
     sala.jogadores.forEach(p => nascer(sala, p));
+    espalhar(sala, sala.extras.poderes, sala.extras.armadilhas);
     lobby(sala);
   } else {
     const mapas = Array.isArray(m.mapas) ? m.mapas.filter(k => Object.hasOwn(F.MAPAS, k)).slice(0, 12) : [];
@@ -156,9 +308,14 @@ function comecar(sala, m) {
 }
 
 let proximoId = 1;
+const novoJogador = ws => ({ ws, id: proximoId++, pontos: 0, creditos: 0, up: {}, veiculo: 'jipe', som: 'classico', frase: 'vacilou', giros: 0, salto: 0, ultimaManobra: 0, vida: 0, morto: 0, ef: {}, recarga: 0, x: 0, y: 0, input: { ang: 0 } });
+function corLivre(sala) {
+  const usadas = new Set([...sala.jogadores.values()].map(o => o.cor));
+  return CORES.find(c => !usadas.has(c)) || CORES[sala.jogadores.size % CORES.length];
+}
 const wss = new WebSocketServer({ server, maxPayload: 2048 });
 wss.on('connection', ws => {
-  const p = { ws, id: proximoId++, pontos: 0, creditos: 0, up: {}, veiculo: 'jipe', giros: 0, salto: 0, ultimaManobra: 0, vida: 0, morto: 0, recarga: 0, x: 0, y: 0, input: { ang: 0 } };
+  const p = novoJogador(ws);
   let sala = null;
 
   ws.on('message', data => {
@@ -173,7 +330,7 @@ wss.on('connection', ws => {
         let codigo;
         do codigo = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
         while (salas.has(codigo));
-        s = { codigo, jogo: m.jogo === 'corrida' ? 'corrida' : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [] };
+        s = { codigo, jogo: m.jogo === 'corrida' ? 'corrida' : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
         salas.set(codigo, s);
       } else {
         s = salas.get(String(m.codigo || '').toUpperCase());
@@ -182,8 +339,7 @@ wss.on('connection', ws => {
       }
       sala = s;
       p.nome = String(m.nome || '').trim().slice(0, 14) || 'Jogador ' + p.id;
-      const usadas = new Set([...sala.jogadores.values()].map(o => o.cor));
-      p.cor = CORES.find(c => !usadas.has(c)) || CORES[p.id % CORES.length];
+      p.cor = corLivre(sala);
       sala.jogadores.set(p.id, p);
       enviar(p, { t: 'oi', id: p.id, arena: ARENA, paredes: PAREDES });
       if (sala.jogo === 'tinta' && sala.estado === 'jogando') nascer(sala, p);
@@ -196,22 +352,30 @@ wss.on('connection', ws => {
     if (m.t === 'comecar' && dono && (sala.estado === 'lobby' || sala.estado === 'fim')) comecar(sala, m);
     else if (m.t === 'input' && sala.estado === 'jogando') {
       p.input = { w: !!m.w, a: !!m.a, s: !!m.s, d: !!m.d, tiro: !!m.tiro, ang: Number.isFinite(m.ang) ? m.ang : 0 };
+    } else if (m.t === 'estilo') {
+      const nome = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v); // o cliente ignora nomes que não conhece
+      if (nome(m.som)) p.som = m.som;
+      if (nome(m.frase)) p.frase = m.frase;
     } else if (sala.jogo === 'corrida') {
       if (m.t === 'pos' && sala.estado === 'correndo' && [m.x, m.y, m.a].every(Number.isFinite)) {
-        sala.jogadores.forEach(o => { if (o !== p) enviar(o, { t: 'pos', id: p.id, x: m.x, y: m.y, a: m.a }); });
+        sala.jogadores.forEach(o => { if (o !== p) enviar(o, { t: 'pos', id: p.id, x: m.x, y: m.y, a: m.a, f: !!m.f }); });
       } else if ((m.t === 'chegou' || m.t === 'parou') && sala.estado === 'correndo' && !p.fim && Date.now() > sala.inicio) {
-        p.fim = true;
-        if (m.t === 'chegou') {
-          sala.chegadas.push({ id: p.id, nome: p.nome, tempo: (Date.now() - sala.inicio) / 1000, hora: Date.now() });
-          if (sala.chegadas.length === 1) sala.limite = Math.min(sala.limite, Date.now() + 60000);
-          todos(sala, { t: 'chegada', lista: sala.chegadas, resta: (sala.limite - Date.now()) / 1000 });
-        }
+        if (m.t === 'chegou') chegar(sala, p);
+        else p.fim = true;
         checarFase(sala);
       } else if (m.t === 'up' && Object.hasOwn(F.UPGRADES, m.item) && p.creditos > 0 && (p.up[m.item] || 0) < F.MAX_NIVEL) {
         p.creditos--;
         p.up[m.item] = (p.up[m.item] || 0) + 1;
         lobby(sala);
-      } else if (m.t === 'veiculo' && Object.hasOwn(F.VEICULOS, m.v) && sala.estado !== 'correndo') {
+      } else if (m.t === 'pronto' && sala.estado === 'resultado') {
+        p.pronto = true;
+        lobby(sala);
+        checarFase(sala);
+      } else if (m.t === 'fixar' && dono && sala.estado !== 'correndo' && (m.v === '' || Object.hasOwn(F.VEICULOS, m.v))) {
+        sala.fixo = m.v;
+        if (m.v) sala.jogadores.forEach(o => { o.veiculo = m.v; });
+        lobby(sala);
+      } else if (m.t === 'veiculo' && !sala.fixo && Object.hasOwn(F.VEICULOS, m.v) && sala.estado !== 'correndo') {
         p.veiculo = m.v;
         lobby(sala);
       } else if (m.t === 'manobra' && sala.estado === 'correndo' && !p.fim && Date.now() - p.ultimaManobra > 500) {
@@ -228,24 +392,26 @@ wss.on('connection', ws => {
   ws.on('close', () => {
     if (!sala) return;
     sala.jogadores.delete(p.id);
-    if (!sala.jogadores.size) return salas.delete(sala.codigo);
-    if (sala.dono === p.id) sala.dono = sala.jogadores.keys().next().value;
+    const humano = [...sala.jogadores.values()].find(o => !o.nivel);
+    if (!humano) return salas.delete(sala.codigo); // só sobraram bots
+    if (sala.dono === p.id) sala.dono = humano.id;
     lobby(sala);
     checarFase(sala);
   });
 });
 
 let antes = Date.now();
-setInterval(() => {
+if (require.main === module) setInterval(() => {
   const agora = Date.now(), dt = Math.min(0.1, (agora - antes) / 1000);
   antes = agora;
   salas.forEach(sala => {
     if (sala.jogo === 'tinta' && sala.estado === 'jogando') tickTinta(sala, dt);
-    else checarFase(sala);
+    else { correrBots(sala, dt); checarFase(sala); }
   });
 }, 1000 / 30);
 
-server.listen(PORT, () => {
+if (require.main !== module) module.exports = { tickTinta, nascer, comecar, ARENA, A };
+else server.listen(PORT, () => {
   console.log(`Aberto em http://localhost:${PORT}`);
   Object.values(os.networkInterfaces()).flat()
     .filter(i => i.family === 'IPv4' && !i.internal)

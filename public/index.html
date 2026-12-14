@@ -19,6 +19,8 @@
   .codigo { font-size: 44px; font-weight: 800; letter-spacing: 8px; user-select: text; }
   .pedal { position: fixed; bottom: 20px; width: 110px; height: 110px; border-radius: 50%; opacity: .7; display: none; touch-action: none; z-index: 2; }
   [hidden] { display: none !important; }
+  #mudo { position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 4; background: #000a; color: #fff; font-size: 13px; padding: 7px 12px; }
+  #sair { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 4; background: #000a; color: #fff; font-size: 13px; padding: 7px 12px; }
   .escolhas button { background: #3a3f5a; color: #eee; min-width: 120px; }
   .escolhas button.sel { background: #ffb703; color: #222; }
   .escolhas button b { display: block; font-size: 30px; }
@@ -45,14 +47,24 @@
   <div class="codigo" id="cod"></div>
   <ul id="lista"></ul>
   <div id="veiculos" class="escolhas"></div>
+  <div id="estilo">
+    <div>Som do disparo: <select id="somTiro"></select></div>
+    <div>Grito ao acertar: <select id="grito"></select></div>
+  </div>
   <div id="opcoes">
-    <div id="opTinta">Duração: <select id="minutos"><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option></select></div>
+    <div id="opTinta">Duração: <select id="minutos"><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option></select>
+      <div><label><input type="checkbox" id="poderes" checked> Poderes especiais no mapa</label></div>
+      <div><label><input type="checkbox" id="armadilhas" checked> Armadilhas no cenário (pegadinhas)</label></div>
+    </div>
     <div id="opCorrida">
+      <div>Veículo: <select id="fixo"><option value="">Cada um escolhe o seu</option></select></div>
       <div>Monte as fases (na ordem):</div>
       <div id="botoesMapa"></div>
       <ol id="fases"></ol>
       <button id="limpar">Limpar fases</button>
     </div>
+    <div>Bots para treinar: <select id="bots"><option value="0">nenhum</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
+      nível <select id="nivel"><option value="facil">fácil</option><option value="medio" selected>médio</option><option value="dificil">difícil</option></select></div>
     <button id="comecar">Começar</button>
   </div>
   <p id="aguarde">Esperando o dono da sala começar…</p>
@@ -66,16 +78,23 @@
     <p id="creditos"></p>
     <div id="botoesUp" class="escolhas"></div>
     <div id="veicOficina" class="escolhas"></div>
+    <button id="pronto">✔ Pronto!</button>
+    <p id="quemPronto"></p>
     <p id="relogio"></p>
   </div>
   <button id="voltar">Voltar à sala</button>
 </div>
 
 <div id="upou"></div>
+<button id="mudo" hidden></button>
+<button id="sair" hidden>⌂ Voltar ao menu</button>
 <button class="pedal" id="freio" style="left:20px">FREIO<br>← A</button>
 <button class="pedal" id="gas" style="right:20px">ACELERA<br>→ D</button>
 
 <script src="fisica.js"></script>
+<script src="desenho.js"></script>
+<script src="som.js"></script>
+<script src="arena.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const tela = $('tela'), ctx = tela.getContext('2d');
@@ -121,6 +140,7 @@ function receber(m) {
 
 function atualizarSala(s) {
   const anterior = sala && sala.estado;
+  $('sair').hidden = false;
   sala = s;
   const dono = s.dono === eu, corrida = s.jogo === 'corrida';
   $('titulo').textContent = corrida ? 'Morro Acima' : 'Guerra de Tinta';
@@ -132,8 +152,10 @@ function atualizarSala(s) {
   $('opTinta').hidden = corrida;
   $('opCorrida').hidden = !corrida;
   $('veiculos').hidden = !corrida;
+  $('estilo').hidden = corrida;
+  if (!corrida && !anterior) enviarEstilo();
   $('ajuda').textContent = corrida
-    ? 'Teclado: → ↑ D W aceleram; ← ↓ A S freiam. No ar, acelerar levanta a frente e frear abaixa. Giro completo +2 pontos, salto alto +1 (só se pousar bem).'
+    ? 'Teclado: → ↑ D W aceleram; ← ↓ A S freiam. No ar, acelerar levanta a frente e frear abaixa. Giro completo +2 pontos, salto alto +1 (só se pousar bem). Sem gasolina, você espera o frentista.'
     : 'Mover: WASD. Mirar: mouse. Atirar: clique. 3 tintas eliminam.';
   if ((!anterior && s.estado !== 'jogando') || (s.estado === 'lobby' && anterior !== 'lobby')) mostrar('lobby');
   if (s.estado === 'jogando') { mostrar(); jogos.tinta.iniciar(); }
@@ -141,7 +163,47 @@ function atualizarSala(s) {
 }
 
 $('voltar').onclick = () => mostrar('lobby');
-$('comecar').onclick = () => enviar({ t: 'comecar', minutos: +$('minutos').value, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
+
+// som ligado ou desligado, nos dois jogos
+const rotuloSom = () => { $('mudo').textContent = S.mudo?.() ? '🔇 Som desligado' : '🔊 Som ligado'; };
+$('mudo').onclick = e => { S.alternar?.(); rotuloSom(); e.currentTarget?.blur?.(); };
+rotuloSom();
+
+// escolhas de som da Guerra de Tinta (ficam salvas no navegador)
+const enviarEstilo = () => enviar({ t: 'estilo', som: $('somTiro').value, frase: $('grito').value });
+const opcoes = (id, lista, previa) => {
+  const sel = $(id);
+  for (const [valor, texto] of lista) {
+    const o = document.createElement('option');
+    o.value = valor; o.textContent = texto;
+    sel.append(o);
+  }
+  let salvo;
+  try { salvo = localStorage.getItem(id); } catch {}
+  sel.value = lista.some(([v]) => v === salvo) ? salvo : lista[0][0];
+  sel.onchange = () => {
+    try { localStorage.setItem(id, sel.value); } catch {}
+    enviarEstilo();
+    previa(sel.value); // toca na hora para a pessoa ouvir
+  };
+};
+opcoes('somTiro', Object.entries(S.DISPAROS).map(([k, [nome]]) => [k, nome]), v => S.disparo?.(v));
+opcoes('grito', Object.entries(S.GRITOS), v => S.grito?.(v));
+
+// sair da sala e começar de novo (dois cliques, para não sair sem querer no meio da partida)
+let saindo;
+$('sair').onclick = () => {
+  if (!saindo) {
+    $('sair').textContent = 'Clique de novo para sair';
+    saindo = setTimeout(() => { saindo = 0; $('sair').textContent = '⌂ Voltar ao menu'; }, 3000);
+    return;
+  }
+  try { sessionStorage.setItem('nome', $('nome').value); } catch {}
+  sala = null; // evita o aviso de conexão perdida
+  location.reload();
+};
+try { $('nome').value = sessionStorage.getItem('nome') || ''; } catch {}
+$('comecar').onclick = () => enviar({ t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
 
 const desenharFases = () => {
   $('fases').replaceChildren();

@@ -2,7 +2,7 @@
 (() => {
   const ctl = { gas: false, freio: false };
   let fase = null, mapa, carro, galoes, outros, inicio, ativo = false, quadro = 0;
-  let acum = 0, antes = 0, ultimoEnvio = 0, semFuel = 0, aviso = '', avisoAte = 0, travado = 0, terminei = false, chegadas = [], relogio = null, upAnterior = {};
+  let acum = 0, antes = 0, ultimoEnvio = 0, secoT = 0, posto = null, aviso = '', avisoAte = 0, travado = 0, terminei = false, chegadas = [], relogio = null, upAnterior = {};
 
   const linha = (c, i) => `${i + 1}º ${c.nome}: ${c.tempo.toFixed(1)}s (chegou ${new Date(c.hora).toLocaleTimeString('pt-BR')})`;
   const corDe = id => sala.jogadores.find(j => j.id === id)?.cor;
@@ -29,13 +29,21 @@
     tela.style.display = v ? 'block' : 'none';
     for (const id of ['gas', 'freio']) $(id).style.display = v ? 'block' : 'none';
     ctl.gas = ctl.freio = false;
+    $('mudo').hidden = !v;
+    if (!v) S.calar?.();
   }
+
+  const ABASTECE = 6; // segundos: frentista chega (2), enche (3) e sai (1)
 
   function simular() {
     if (terminei || performance.now() < inicio) return;
     if (travado > 0) { // capotado: fica de rodas pro ar e depois volta
       travado -= F.DT;
       if (travado <= 0) carro = F.reerguer(mapa, carro);
+      return;
+    }
+    if (posto !== null) { // parado esperando o frentista
+      if ((posto += F.DT) >= ABASTECE) { carro = F.abastecer(mapa, carro); posto = null; secoT = 0; }
       return;
     }
     F.passo(mapa, carro, ctl);
@@ -48,55 +56,36 @@
     }
     const x = (carro.a.x + carro.b.x) / 2;
     for (const g of galoes) if (!g.pego && Math.abs(x - g.x) < 45) { g.pego = true; carro.fuel = carro.tanque; }
-    if (carro.capotou) { travado = 2; falar('Capotou!', 2); return; }
+    if (carro.capotou) { travado = 2; S.capotar?.(); falar('Capotou!', 2); return; }
     if (x >= mapa.len) { terminei = true; enviar({ t: 'chegou' }); aviso = ''; }
-    const parado = carro.fuel <= 0 && Math.abs(carro.a.x - carro.a.px) < 0.3;
-    semFuel = parado ? semFuel + F.DT : 0;
-    if (semFuel > 2) { terminei = true; enviar({ t: 'parou' }); falar('Acabou o combustível!', 999); }
+    // sem gasolina: anda no embalo até quase parar, aí chama o frentista
+    secoT = carro.fuel <= 0 ? secoT + F.DT : 0;
+    if ((carro.noChao && secoT > 0 && (Math.abs(carro.a.x - carro.a.px) < 0.6 || secoT > 2.5)) || secoT > 5) {
+      posto = 0;
+      falar('Acabou a gasolina! Espere o frentista…', 2);
+    }
   }
 
-  // desenho de cada veículo; origem no meio dos eixos, y negativo para cima
-  const CORPOS = {
-    jipe(cor) {
-      caixa(cor, -45, -24, 90, 20); caixa(cor, -22, -42, 38, 20); caixa('#fff8', -2, -38, 14, 13);
-    },
-    moto(cor) {
-      ctx.strokeStyle = cor; ctx.lineWidth = 8; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(-6, -16); ctx.lineTo(16, -16); ctx.lineTo(28, 0); ctx.moveTo(16, -16); ctx.lineTo(20, -28); ctx.stroke();
-      ctx.strokeStyle = '#222'; ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.moveTo(-8, -18); ctx.lineTo(0, -33); ctx.lineTo(18, -27); ctx.stroke();
-      bola(cor, 3, -42, 8); ctx.lineCap = 'butt';
-    },
-    esporte(cor) {
-      poligono(cor, [[-56, -4], [-52, -20], [-20, -22], [-6, -32], [18, -31], [32, -18], [56, -12], [56, -4]]);
-      poligono('#fff8', [[-4, -29], [15, -28], [24, -19], [-12, -20]]);
-      caixa('#222', -58, -30, 14, 5);
-    },
-    monster(cor) {
-      caixa('#555', -40, -18, 80, 8); caixa(cor, -52, -42, 104, 26); caixa(cor, -16, -58, 44, 18); caixa('#fff8', 6, -54, 18, 13);
-    },
-    caminhao(cor) {
-      caixa('#444', -66, -14, 132, 10); caixa(cor, -68, -56, 88, 42); caixa(cor, 24, -46, 40, 32); caixa('#fff8', 42, -42, 17, 14);
-    },
-  };
-  const caixa = (cor, x, y, w, h) => { ctx.fillStyle = cor; ctx.fillRect(x, y, w, h); };
-  const bola = (cor, x, y, r) => { ctx.fillStyle = cor; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
-  const poligono = (cor, pontos) => { ctx.fillStyle = cor; ctx.beginPath(); pontos.forEach(p => ctx.lineTo(...p)); ctx.fill(); };
-
-  function desenharCarro(x, y, a, cor, nome, alfa, tipo) {
+  function desenharCarro(x, y, a, cor, nome, alfa, tipo, gas) {
     const v = F.VEICULOS[tipo];
     ctx.save();
     ctx.translate(x, -y);
     ctx.rotate(-a);
     ctx.globalAlpha = alfa;
-    CORPOS[tipo](cor);
-    for (const dx of [-v.L / 2, v.L / 2]) { bola('#222', dx, 0, v.R); bola('#bbb', dx, 0, v.R * 0.4); }
+    D.veiculo(ctx, { tipo, v, cor, giro: x / v.R, gas, tempo: performance.now() / 1000 });
     ctx.restore();
     ctx.globalAlpha = alfa;
     ctx.fillStyle = cor; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
     ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
     ctx.strokeText(nome, x, -y - v.cabeca - 30); ctx.fillText(nome, x, -y - v.cabeca - 30);
     ctx.globalAlpha = 1;
+  }
+
+  // frentista vem por trás, abastece e volta; t = segundos desde que o carro parou
+  function desenharFrentista(carroX, t) {
+    const perto = carroX - 85, longe = carroX - 320;
+    const x = t < 2 ? longe + (perto - longe) * t / 2 : t < 5 ? perto : perto - (perto - longe) * (t - 5);
+    D.frentista(ctx, x, -F.altura(mapa, x), t < 2 || t > 5, performance.now() / 1000);
   }
 
   function loop(agora, meuQuadro) {
@@ -108,7 +97,17 @@
 
     const { a, b } = carro;
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x);
-    if (agora - ultimoEnvio > 66) { ultimoEnvio = agora; enviar({ t: 'pos', x: Math.round(x), y: Math.round(y), a: +ang.toFixed(2) }); }
+    if (agora - ultimoEnvio > 66) { ultimoEnvio = agora; enviar({ t: 'pos', x: Math.round(x), y: Math.round(y), a: +ang.toFixed(2), f: posto !== null }); }
+
+    // motor do próprio carro; desliga capotado, abastecendo ou depois de chegar
+    const avanco = (b.x - b.px) / F.DT; // px/s
+    S.tocar?.({
+      tipo: carro.tipo,
+      vel: Math.min(1, Math.abs(avanco) / carro.v.vmax),
+      gas: ctl.gas && carro.fuel > 0,
+      freando: ctl.freio && carro.noChao && avanco > 60,
+      ligado: !terminei && posto === null && travado <= 0 && carro.fuel > 0,
+    });
 
     const W = tela.width, H = tela.height, z = Math.min(1.2, Math.max(0.55, W / 1100));
     ctx.fillStyle = mapa.ceu; ctx.fillRect(0, 0, W, H);
@@ -137,10 +136,13 @@
 
     sala.jogadores.forEach(j => {
       const o = outros[j.id];
-      if (j.id !== eu && o) desenharCarro(o.x, o.y, o.a, j.cor, j.nome, 0.6, j.veiculo);
+      if (j.id === eu || !o) return;
+      desenharCarro(o.x, o.y, o.a, j.cor, j.nome, 0.6, j.veiculo);
+      if (o.f) desenharFrentista(o.x, 3);
     });
     const meu = eusou();
-    desenharCarro(x, y, ang, meu.cor, meu.nome, 1, carro.tipo);
+    desenharCarro(x, y, ang, meu.cor, meu.nome, 1, carro.tipo, ctl.gas && carro.fuel > 0 && posto === null);
+    if (posto !== null) desenharFrentista(x, posto);
     ctx.restore();
 
     // barra de progresso com todos
@@ -157,13 +159,15 @@
     });
     ctx.fillStyle = '#fff'; ctx.fillText('Combustível', bx, 72);
     ctx.fillStyle = '#555'; ctx.fillRect(bx + 90, 61, 200, 13);
-    ctx.fillStyle = carro.fuel > 25 ? '#3cb44b' : '#e6194b'; ctx.fillRect(bx + 90, 61, 200 * carro.fuel / carro.tanque, 13);
+    const nivel = posto === null ? carro.fuel / carro.tanque : Math.min(1, Math.max(0, (posto - 2) / 3)); // sobe enquanto abastece
+    ctx.fillStyle = nivel > 0.3 ? '#3cb44b' : '#e6194b'; ctx.fillRect(bx + 90, 61, 200 * nivel, 13);
     ctx.fillStyle = '#fff';
     ctx.fillText(`${carro.v.icone} ${carro.v.nome}   ${icones(carro.up)}`, bx, 98);
 
     ctx.textAlign = 'center'; ctx.font = 'bold 34px system-ui'; ctx.strokeStyle = '#000'; ctx.lineWidth = 5; ctx.fillStyle = '#fff';
     const falta = (inicio - performance.now()) / 1000;
-    const texto = falta > 0 ? String(Math.ceil(falta)) : agora < avisoAte ? aviso : '';
+    const texto = falta > 0 ? String(Math.ceil(falta)) : agora < avisoAte ? aviso
+      : posto !== null ? `⛽ Abastecendo… ${Math.ceil(ABASTECE - posto)}s` : carro.fuel < carro.tanque * 0.25 ? '⚠️ Pouca gasolina!' : '';
     ctx.strokeText(texto, W / 2, H * 0.28); ctx.fillText(texto, W / 2, H * 0.28);
 
     // quem já chegou vê os tempos entrando ao vivo
@@ -190,9 +194,20 @@
     });
   }
 
-  const garagem = pai => escolhas(pai, Object.entries(F.VEICULOS).map(([k, v]) => ({
-    icone: v.icone, titulo: v.nome, texto: v.desc, sel: eusou().veiculo === k, acao: () => enviar({ t: 'veiculo', v: k }),
-  })));
+  function garagem(pai) {
+    const fixo = F.VEICULOS[sala.fixo];
+    if (fixo) return pai.replaceChildren(`${fixo.icone} Todos de ${fixo.nome} (escolha do dono da sala)`);
+    escolhas(pai, Object.entries(F.VEICULOS).map(([k, v]) => ({
+      icone: v.icone, titulo: v.nome, texto: v.desc, sel: eusou().veiculo === k, acao: () => enviar({ t: 'veiculo', v: k }),
+    })));
+  }
+
+  $('fixo').append(...Object.entries(F.VEICULOS).map(([k, v]) => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = `${v.icone} Todos de ${v.nome}`;
+    return o;
+  }));
+  $('fixo').onchange = () => enviar({ t: 'fixar', v: $('fixo').value });
 
   function oficina() {
     const meu = eusou();
@@ -205,6 +220,10 @@
       };
     }));
     garagem($('veicOficina'));
+    const prontos = sala.jogadores.filter(j => j.pronto).map(j => j.nome);
+    $('pronto').disabled = meu.pronto;
+    $('pronto').textContent = meu.pronto ? '✔ Esperando os outros' : '✔ Pronto!';
+    $('quemPronto').textContent = `Prontos ${prontos.length}/${sala.jogadores.length}${prontos.length ? ': ' + prontos.join(', ') : ''}`;
   }
 
   // animação com o ícone do upgrade que acabou de ser feito
@@ -218,10 +237,13 @@
     upAnterior = { ...up };
   }
 
+  $('pronto').onclick = () => enviar({ t: 'pronto' });
+
   jogos.corrida = {
     sala() {
       festejar(eusou().up);
       garagem($('veiculos'));
+      $('fixo').value = sala.fixo || '';
       if (sala.estado === 'resultado') oficina();
       if (sala.estado === 'lobby') $('veiculos').hidden = false;
     },
@@ -231,7 +253,7 @@
         carro = F.criarCarro(mapa, { ...eusou().up }, 120, eusou().veiculo);
         clearInterval(relogio);
         galoes = F.galoes(mapa).map(x => ({ x, pego: false }));
-        outros = {}; chegadas = []; terminei = false; semFuel = travado = acum = 0; aviso = '';
+        outros = {}; chegadas = []; terminei = false; secoT = travado = acum = 0; posto = null; aviso = '';
         inicio = performance.now() + m.espera;
         antes = performance.now();
         mostrar(); ligar(true);
@@ -269,6 +291,7 @@
         $('oficina').hidden = fim;
         $('voltar').hidden = !fim;
         mostrar('resultado');
+        if (fim) S.campeao?.();
       }
     },
   };

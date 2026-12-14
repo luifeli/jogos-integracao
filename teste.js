@@ -6,45 +6,60 @@ const F = require('./public/fisica.js');
 
 // dois pilotos sem upgrade: o afobado só acelera, o cuidadoso nivela no ar
 function correr(id, m, piloto, tipo) {
-  let c = F.criarCarro(m, {}, 120, tipo), t = 0, capotes = 0, proximo = 0, giros = 0, saltos = 0, maior = 0;
+  let c = F.criarCarro(m, {}, 120, tipo), t = 0, capotes = 0, giros = 0, saltos = 0, maior = 0, secas = 0, seco = 0;
+  let proximo = 0;
   const galoes = F.galoes(m), meio = () => (c.a.x + c.b.x) / 2;
-  while (meio() < m.len && t < 140) {
+  while (meio() < m.len && t < 180) {
     F.passo(m, c, piloto(c, Math.atan2(c.b.y - c.a.y, c.b.x - c.a.x)));
     t += F.DT;
     if (c.premio) { giros += c.premio.giros; if (c.premio.altura >= F.SALTO_ALTO) saltos++; maior = Math.max(maior, c.premio.altura); }
     if (meio() > galoes[proximo]) { c.fuel = c.tanque; proximo++; }
     if (c.capotou) { capotes++; c = F.reerguer(m, c); t += 2; }
     assert(Number.isFinite(meio()), id + ': física explodiu');
-    if (c.fuel <= 0 && Math.abs(c.a.x - c.a.px) < 0.05) break;
+    seco = c.fuel <= 0 ? seco + F.DT : 0; // mesma regra do frentista no jogo
+    if ((c.noChao && seco > 0 && (Math.abs(c.a.x - c.a.px) < 0.6 || seco > 2.5)) || seco > 5) { c = F.abastecer(m, c); secas++; seco = 0; t += 6; }
   }
-  return { fim: meio() >= m.len, x: meio() | 0, t: t | 0, capotes, fuel: c.fuel | 0, giros, saltos, maior };
+  return { fim: meio() >= m.len, x: meio() | 0, t: t | 0, capotes, fuel: c.fuel | 0, giros, saltos, maior, secas };
 }
 const afobado = () => ({ gas: true, freio: false });
 const cuidadoso = (c, ang) => c.noChao ? { gas: ang < 1.2, freio: false } : { gas: ang < -0.2, freio: ang > 0.3 };
 
 // cada veículo em cada mapa, 15 sorteios: nenhum pode ficar impossível
 for (const tipo of Object.keys(F.VEICULOS)) {
-  let capA = 0, capB = 0, giros = 0, saltos = 0, maior = 0;
+  let capA = 0, capB = 0, giros = 0, saltos = 0, maior = 0, secaA = 0, secaB = 0;
   const travadas = [], N = 15;
   for (const [id, base] of Object.entries(F.MAPAS)) {
     for (let semente = 1; semente <= N; semente++) {
       const m = F.sortear(base, semente * 7919);
       const a = correr(id, m, afobado, tipo), b = correr(id, m, cuidadoso, tipo);
-      capA += a.capotes; capB += b.capotes;
+      capA += a.capotes; capB += b.capotes; secaA += a.secas; secaB += b.secas;
       giros += a.giros + b.giros; saltos += a.saltos + b.saltos; maior = Math.max(maior, a.maior, b.maior);
       if (!a.fim && !b.fim) travadas.push(`${id}#${semente} x=${Math.max(a.x, b.x)}`);
     }
   }
   const n = N * Object.keys(F.MAPAS).length;
-  console.log(tipo.padEnd(9), `capotagens ${(capA / n).toFixed(1)}/${(capB / n).toFixed(1)}  giros ${(giros / n / 2).toFixed(2)}  saltos altos ${(saltos / n / 2).toFixed(1)}  maior ${maior.toFixed(1)}m  travadas ${travadas.length}`, travadas.slice(0, 4).join(' '));
+  console.log(tipo.padEnd(9), `capotagens ${(capA / n).toFixed(1)}/${(capB / n).toFixed(1)}  giros ${(giros / n / 2).toFixed(2)}  saltos altos ${(saltos / n / 2).toFixed(1)}  maior ${maior.toFixed(1)}m  sem gasolina ${(secaA / n).toFixed(1)}/${(secaB / n).toFixed(1)}  travadas ${travadas.length}`, travadas.slice(0, 4).join(' '));
   assert.strictEqual(travadas.length, 0, tipo + ': há pista impossível');
 }
 const h = s => F.altura(F.sortear(F.MAPAS.lua, s), 5000);
 assert.strictEqual(h(1), h(1));
 assert.notStrictEqual(h(1), h(2));
 
+// cada poder e armadilha é pego e faz efeito
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-poderes.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'poderes falharam');
+}
+
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-bots.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'bots falharam');
+}
+
 const PORT = 3457;
-const srv = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT, OFICINA_S: 1 } });
+const srv = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT, OFICINA_S: 60 } });
 const cliente = () => new Promise(ok => {
   const ws = new WebSocket('ws://localhost:' + PORT), fila = [];
   ws.on('message', d => fila.push(JSON.parse(d)));
@@ -68,10 +83,25 @@ srv.stdout.once('data', async () => {
       const { codigo } = await a.espera('sala');
       b.envia({ t: 'entrar', codigo: codigo.toLowerCase(), nome: 'Beto' });
       assert.strictEqual((await b.espera('sala')).jogadores.length, 2);
+      if (jogo === 'corrida') { // só o dono fixa o veículo, e fixado ninguém troca
+        b.envia({ t: 'fixar', v: 'monster' });
+        a.envia({ t: 'fixar', v: 'esporte' });
+        let s;
+        do s = await b.espera('sala'); while (!s.fixo);
+        b.envia({ t: 'veiculo', v: 'moto' });
+        a.envia({ t: 'fixar', v: '' });
+        do s = await b.espera('sala'); while (s.fixo);
+        assert.deepStrictEqual(s.jogadores.map(j => j.veiculo), ['esporte', 'esporte']);
+      }
       b.envia({ t: 'veiculo', v: 'moto' });
       a.envia({ t: 'comecar', minutos: 2, mapas: ['lua', 'invalido', 'neve'] });
       if (jogo === 'tinta') {
         assert.strictEqual((await b.espera('estado')).jogadores.length, 2);
+        a.envia({ t: 'estilo', som: 'laser', frase: 'tomou' });
+        a.envia({ t: 'input', tiro: true, ang: 0 });
+        let e;
+        do e = await b.espera('estado'); while (!e.disparos.length);
+        assert.strictEqual(e.disparos[0][1], 'laser');
       } else {
         const f = await b.espera('fase');
         assert.deepStrictEqual([f.mapa, f.total], ['lua', 2]);
@@ -88,7 +118,9 @@ srv.stdout.once('data', async () => {
         do s = await b.espera('sala'); while (!s.jogadores[1].up.motor);
         assert.deepStrictEqual([s.jogadores[1].veiculo, s.jogadores[1].pontos], ['moto', 3]);
         assert.strictEqual((await a.espera('fase')).mapa, 'lua'); // fase 1, já lida por b
-        assert.strictEqual((await a.espera('fase')).mapa, 'neve'); // começa sozinha depois da oficina
+        a.envia({ t: 'pronto' });
+        b.envia({ t: 'pronto' });
+        assert.strictEqual((await a.espera('fase')).mapa, 'neve'); // todos prontos: não espera o relógio
       }
       a.close(); b.close();
     }

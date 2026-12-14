@@ -18,7 +18,7 @@
   const VEICULOS = {
     jipe:     { nome: 'Jipe',          icone: '🚙', desc: 'equilibrado',                        L: 70,  R: 16, forca: 720, vmax: 620, giro: 1,    cabeca: 34, tanque: 100, consumo: 5,   grip: 1 },
     moto:     { nome: 'Moto',          icone: '🏍️', desc: 'leve, rápida, gira fácil',           L: 56,  R: 15, forca: 840, vmax: 690, giro: 1.4,  cabeca: 40, tanque: 85,  consumo: 4,   grip: 0.95 },
-    esporte:  { nome: 'Esportivo',     icone: '🏎️', desc: 'o mais veloz, sofre em subida',      L: 82,  R: 14, forca: 780, vmax: 780, giro: 0.95, cabeca: 28, tanque: 95,  consumo: 5.5, grip: 0.97 },
+    esporte:  { nome: 'Esportivo',     icone: '🏎️', desc: 'o mais veloz, sofre em subida',      L: 82,  R: 14, forca: 830, vmax: 780, giro: 0.95, cabeca: 28, tanque: 95,  consumo: 5.5, grip: 0.97 },
     monster:  { nome: 'Monster truck', icone: '🛻', desc: 'rodas grandes, sobe tudo, lento',    L: 80,  R: 24, forca: 790, vmax: 540, giro: 0.8,  cabeca: 46, tanque: 115, consumo: 6,   grip: 1.12 },
     caminhao: { nome: 'Caminhão',      icone: '🚚', desc: 'pesado e estável, tanque grande',    L: 100, R: 19, forca: 750, vmax: 530, giro: 0.6,  cabeca: 48, tanque: 150, consumo: 6.5, grip: 1.05 },
   };
@@ -151,7 +151,7 @@
 
     const hx = (a.x + b.x) / 2 - (dy / d) * v.cabeca, hy = (a.y + b.y) / 2 + (dx / d) * v.cabeca;
     c.capotou = hy < altura(m, hx);
-    c.fuel = Math.max(0, c.fuel - (ctl.gas ? v.consumo : 0.5) * DT);
+    c.fuel = Math.max(0, c.fuel - (ctl.gas ? v.consumo * 3 : 0.8) * DT);
     manobra(m, c);
   }
 
@@ -163,14 +163,17 @@
     return { ...novo, fuel: c.fuel }; // capotar custa só tempo
   }
 
+  // o frentista encheu o tanque
+  const abastecer = (m, c) => ({ ...reerguer(m, c), fuel: c.tanque });
+
   // galões de combustível espalhados
   function galoes(m) {
     const g = [];
-    for (let x = 3000; x < m.len - 1000; x += 3000) g.push(x);
+    for (let x = 4500; x < m.len - 1000; x += 4500) g.push(x);
     return g;
   }
 
-  const F = { DT, PX_M, SALTO_ALTO, MAPAS, VEICULOS, UPGRADES, MAX_NIVEL, altura, criarCarro, passo, sortear, reerguer, galoes };
+  const F = { DT, PX_M, SALTO_ALTO, MAPAS, VEICULOS, UPGRADES, MAX_NIVEL, altura, criarCarro, passo, sortear, reerguer, abastecer, galoes };
   if (typeof module !== 'undefined') module.exports = F;
   else window.F = F;
 })();
