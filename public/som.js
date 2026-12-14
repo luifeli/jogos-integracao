@@ -151,6 +151,7 @@
     };
     addEventListener('pointerdown', acordar);
     addEventListener('keydown', acordar);
+    addEventListener('touchend', acordar); // iPhone só libera o áudio ao soltar o dedo
     addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 
     S.tocar = e => tocar && tocar(e);

@@ -9,9 +9,53 @@
   const tecla = v => e => { if (ativo && MAPA_TECLA[e.code]) { teclas[MAPA_TECLA[e.code]] = v; e.preventDefault(); } };
   addEventListener('keydown', tecla(true));
   addEventListener('keyup', tecla(false));
+  // o celular também dispara eventos de mouse; depois do primeiro toque eles são ignorados
+  let toque = false;
   addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
-  addEventListener('mousedown', e => { if (ativo && e.button === 0) teclas.tiro = true; });
-  addEventListener('mouseup', () => { teclas.tiro = false; });
+  addEventListener('mousedown', e => { if (ativo && !toque && e.button === 0 && e.target === tela) teclas.tiro = true; });
+  addEventListener('mouseup', () => { if (!toque) teclas.tiro = false; });
+
+  // dois analógicos na tela: metade esquerda anda, metade direita mira e atira
+  const analogicos = {};
+  function aplicar() {
+    const m = analogicos.mover, t = analogicos.mirar;
+    Object.assign(teclas, { w: !!m && m.dy < -18, s: !!m && m.dy > 18, a: !!m && m.dx < -18, d: !!m && m.dx > 18 });
+    teclas.tiro = !!t && Math.hypot(t.dx, t.dy) > 14;
+    const rumo = teclas.tiro ? t : m && Math.hypot(m.dx, m.dy) > 14 ? m : null; // sem mirar, olha para onde anda
+    if (rumo) ang = Math.atan2(rumo.dy, rumo.dx);
+  }
+  tela.addEventListener('pointerdown', e => {
+    if (!ativo || e.pointerType !== 'touch') return;
+    toque = true;
+    const lado = e.clientX < innerWidth / 2 ? 'mover' : 'mirar';
+    analogicos[lado] ||= { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 };
+    tela.setPointerCapture(e.pointerId);
+  });
+  tela.addEventListener('pointermove', e => {
+    const a = Object.values(analogicos).find(a => a.id === e.pointerId);
+    if (!a) return;
+    const dx = e.clientX - a.ox, dy = e.clientY - a.oy, k = Math.min(1, 55 / (Math.hypot(dx, dy) || 1));
+    a.dx = dx * k; a.dy = dy * k;
+    aplicar();
+  });
+  const soltar = e => {
+    for (const lado in analogicos) if (analogicos[lado].id === e.pointerId) delete analogicos[lado];
+    if (toque && ativo) aplicar();
+  };
+  tela.addEventListener('pointerup', soltar);
+  tela.addEventListener('pointercancel', soltar);
+
+  function desenharAnalogicos(W, H) {
+    for (const [lado, rotulo, px] of [['mover', 'ANDAR', 90], ['mirar', 'MIRAR', W - 90]]) {
+      const a = analogicos[lado], x = a ? a.ox : px, y = a ? a.oy : H - 90;
+      ctx.globalAlpha = a ? 0.85 : 0.45;
+      circulo(x, y, 58, '#0008');
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 58, 0, 7); ctx.stroke();
+      circulo(x + (a ? a.dx : 0), y + (a ? a.dy : 0), 26, lado === 'mirar' ? '#ff5a4f' : '#fff');
+      ctx.globalAlpha = 1;
+      if (!a) { ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(rotulo, x, y - 68); }
+    }
+  }
   addEventListener('blur', () => Object.keys(teclas).forEach(k => teclas[k] = false));
 
   function circulo(x, y, r, cor) {
@@ -41,10 +85,12 @@
     if (!estado) return;
     const meu = estado.jogadores.find(j => j.id === eu);
     if (!meu) return;
-    const cx = meu.x - W / 2, cy = meu.y - H / 2;
-    ang = Math.atan2(mouse.y + cy - meu.y, mouse.x + cx - meu.x);
+    const z = Math.max(0.6, Math.min(1, H / 650));
+    const cx = meu.x - W / 2 / z, cy = meu.y - H / 2 / z;
+    if (!toque) ang = Math.atan2(mouse.y / z + cy - meu.y, mouse.x / z + cx - meu.x);
 
     ctx.save();
+    ctx.scale(z, z);
     ctx.translate(-cx, -cy);
     ctx.drawImage(chao, 0, 0);
     ctx.globalAlpha = 0.8;
@@ -94,7 +140,8 @@
     const meus = Object.entries(meu.ef).map(([k, v]) => `${(A.PODERES[k] || A.ARMADILHAS[k]).icone} ${Math.ceil(v)}s`);
     if (meu.escudo) meus.push('🛡️');
     ctx.textAlign = 'center'; ctx.font = 'bold 22px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
-    ctx.strokeText(meus.join('   '), W / 2, H - 100); ctx.fillText(meus.join('   '), W / 2, H - 100);
+    const ym = celular ? 80 : H - 100;
+    ctx.strokeText(meus.join('   '), W / 2, ym); ctx.fillText(meus.join('   '), W / 2, ym);
     if (avisoItem && avisoItem.ate > agora) { ctx.strokeText(avisoItem.texto, W / 2, H * 0.32); ctx.fillText(avisoItem.texto, W / 2, H * 0.32); }
 
     if (grito && grito.ate > agora) { // VACILOU! na tela
@@ -114,6 +161,7 @@
     });
     abates = abates.filter(a => a.ate > performance.now());
     abates.forEach((a, i) => ctx.fillText(a.texto, 12, 24 + i * 20));
+    if (celular) desenharAnalogicos(W, H);
     if (estado.espera > 0) explicar(W, H);
     if (meu.vida <= 0) {
       ctx.textAlign = 'center'; ctx.font = 'bold 36px system-ui'; ctx.fillStyle = '#fff';
@@ -123,6 +171,8 @@
 
   function parar() {
     ativo = false;
+    delete analogicos.mover; delete analogicos.mirar;
+    Object.keys(teclas).forEach(k => teclas[k] = false);
     clearInterval(timer);
     tela.style.display = 'none';
     $('mudo').hidden = true;

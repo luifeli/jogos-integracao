@@ -4,9 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Jogos de Integração</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
   :root { color-scheme: dark; --fundo: #0e1117; --cartao: #1a1f2b; --campo: #232a39; --linha: #2e3648; --texto: #e8ecf4; --fraco: #8d97ab; --destaque: #ffb21a; }
-  * { box-sizing: border-box; user-select: none; }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; font: 15px/1.4 'Segoe UI', system-ui, sans-serif; color: var(--texto); overflow: hidden; height: 100vh;
     background: radial-gradient(1100px 600px at 15% -10%, #27345c 0, transparent 60%), radial-gradient(900px 500px at 100% 110%, #4a2b3f 0, transparent 60%), var(--fundo); }
   #tela { position: fixed; inset: 0; display: none; touch-action: none; }
@@ -102,10 +104,43 @@
   #upou b { display: block; font-size: 110px; }
   #upou.anima { animation: upou 1.4s ease-out; }
   @keyframes upou { 0% { opacity: 0; scale: .3 } 20% { opacity: 1; scale: 1.2 } 70% { opacity: 1; scale: 1 } 100% { opacity: 0; translate: 0 -80px } }
+
+  /* celular */
+  #deitar { display: none; position: fixed; inset: 0; z-index: 20; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 30px; text-align: center; background: var(--fundo); font-size: 24px; font-weight: 800; }
+  #deitar b { font-size: 80px; animation: deitar 2s ease-in-out infinite; }
+  #deitar small { font-size: 14px; font-weight: 400; color: var(--fraco); }
+  @keyframes deitar { 0%, 20% { rotate: 0deg } 60%, 100% { rotate: -90deg } }
+  @media (orientation: portrait) and (pointer: coarse) { #deitar { display: flex; } }
+  @media (pointer: coarse) {
+    .pedal { width: 128px; height: 128px; font-size: 17px; font-weight: 800; touch-action: none; }
+    .teclas { display: none; }
+  }
+  @media (max-height: 520px) {
+    .painel { top: calc(50% - 18px); max-height: calc(100dvh - 48px); padding: 14px 18px; }
+    #lobby, #resultado { padding: 12px 16px; }
+    h1 { font-size: 21px; } h2 { font-size: 17px; }
+    .sub, #ajuda { display: none; }
+    .campo { margin-bottom: 8px; }
+    .jogos { margin: 0 0 10px; }
+    .jogo canvas { height: 62px; }
+    .jogo span { padding: 8px 12px; }
+    .jogo small, .jogo em { display: none; }
+    .entrar { padding-top: 10px; }
+    #erro { margin: 4px 0 0; min-height: 0; }
+    .topo { margin-bottom: 8px; }
+    .codigo { font-size: 22px; padding: 2px 8px 2px 14px; }
+    input, select { padding: 7px 10px; }
+    .pedal { width: 104px; height: 104px; bottom: 14px; }
+    button.primario { margin-top: 8px; padding: 7px; font-size: 14px; box-shadow: none; }
+    .cartao { padding: 10px 12px; }
+    .cartao h3 { margin-bottom: 6px; }
+    #mudo, #sair { bottom: 4px; font-size: 11px; padding: 5px 9px; }
+  }
 </style>
 </head>
 <body>
 <canvas id="tela"></canvas>
+<div id="deitar"><b>📱</b>Deite o celular<small>O jogo foi feito para a tela na horizontal. Se ela não girar, desative a trava de rotação.</small></div>
 
 <div class="painel" id="menu">
   <h1>Jogos de Integração</h1>
@@ -179,8 +214,8 @@
 <div id="upou"></div>
 <button id="mudo" hidden></button>
 <button id="sair" hidden>⌂ Voltar ao menu</button>
-<button class="pedal" id="freio" style="left:20px">FREIO<br>← A</button>
-<button class="pedal" id="gas" style="right:20px">ACELERA<br>→ D</button>
+<button class="pedal" id="freio" style="left:20px">FREIO<span class="teclas"><br>← A</span></button>
+<button class="pedal" id="gas" style="right:20px">ACELERA<span class="teclas"><br>→ D</span></button>
 
 <script src="fisica.js"></script>
 <script src="desenho.js"></script>
@@ -191,6 +226,14 @@ const $ = id => document.getElementById(id);
 const tela = $('tela'), ctx = tela.getContext('2d');
 const redim = () => { tela.width = innerWidth; tela.height = innerHeight; };
 addEventListener('resize', redim); redim();
+
+const celular = !!window.matchMedia?.('(pointer: coarse)').matches;
+addEventListener('contextmenu', e => { if (celular) e.preventDefault(); }); // toque longo não abre menu
+// no celular, tenta tela cheia e travar deitado (o iPhone não deixa; lá vale o aviso para girar)
+const telaCheia = async () => {
+  if (!celular) return;
+  try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {}
+};
 
 let ws, eu = 0, sala = null, arena, paredes, fases = [];
 const jogos = {}; // preenchido por paintball.js e corrida.js
@@ -220,8 +263,8 @@ function conectar(msg) {
   ws.onmessage = e => receber(JSON.parse(e.data));
   ws.onclose = () => { if (sala) { alert('Conexão perdida'); location.reload(); } };
 }
-document.querySelectorAll('[data-criar]').forEach(b => b.onclick = () => conectar({ t: 'criar', jogo: b.dataset.criar }));
-$('entrar').onclick = () => conectar({ t: 'entrar', codigo: $('codigo').value });
+document.querySelectorAll('[data-criar]').forEach(b => b.onclick = () => { telaCheia(); conectar({ t: 'criar', jogo: b.dataset.criar }); });
+$('entrar').onclick = () => { telaCheia(); conectar({ t: 'entrar', codigo: $('codigo').value }); };
 
 function receber(m) {
   if (m.t === 'erro') $('erro').textContent = m.msg;
@@ -256,7 +299,9 @@ function atualizarSala(s) {
   $('veiculos').hidden = !corrida;
   $('estilo').hidden = corrida;
   if (!corrida && !anterior) enviarEstilo();
-  $('ajuda').textContent = corrida
+  $('ajuda').textContent = celular
+    ? (corrida ? 'Toque em ACELERA e FREIO. No ar, acelerar levanta a frente e frear abaixa.' : 'Polegar esquerdo anda. Polegar direito mira e atira (arraste). 3 tintas eliminam.')
+    : corrida
     ? 'Teclado: → ↑ D W aceleram; ← ↓ A S freiam. No ar, acelerar levanta a frente e frear abaixa. Giro completo +2 pontos, salto alto +1 (só se pousar bem). Sem gasolina, você espera o frentista.'
     : 'Mover: WASD. Mirar: mouse. Atirar: clique. 3 tintas eliminam.';
   if ((!anterior && s.estado !== 'jogando') || (s.estado === 'lobby' && anterior !== 'lobby')) mostrar('lobby');

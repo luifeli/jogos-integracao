@@ -109,7 +109,7 @@
       ligado: !terminei && posto === null && travado <= 0 && carro.fuel > 0,
     });
 
-    const W = tela.width, H = tela.height, z = Math.min(1.2, Math.max(0.55, W / 1100));
+    const W = tela.width, H = tela.height, z = Math.max(0.5, Math.min(1.2, W / 1100, H / 620));
     ctx.fillStyle = mapa.ceu; ctx.fillRect(0, 0, W, H);
     ctx.save();
     ctx.translate(W * 0.35, H * 0.6);
