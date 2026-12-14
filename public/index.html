@@ -5,26 +5,99 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Jogos de Integração</title>
 <style>
+  :root { color-scheme: dark; --fundo: #0e1117; --cartao: #1a1f2b; --campo: #232a39; --linha: #2e3648; --texto: #e8ecf4; --fraco: #8d97ab; --destaque: #ffb21a; }
   * { box-sizing: border-box; user-select: none; }
-  body { margin: 0; font: 16px system-ui, sans-serif; background: #1b1e2b; color: #eee; overflow: hidden; }
-  canvas { position: fixed; inset: 0; display: none; touch-action: none; }
-  .painel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #262a3d; padding: 24px; border-radius: 14px; width: min(440px, 94vw); max-height: 94vh; overflow: auto; text-align: center; box-shadow: 0 10px 40px #0008; }
-  h1, h2 { margin: 0 0 14px; }
-  input, select, button { font: inherit; padding: 10px; border-radius: 8px; border: 0; margin: 4px; }
-  input { user-select: text; }
-  button { background: #ffb703; color: #222; font-weight: 700; cursor: pointer; }
-  button:disabled { opacity: .4; cursor: default; }
-  ul, ol { list-style: none; padding: 0; margin: 10px 0; }
-  li { padding: 3px; }
-  .codigo { font-size: 44px; font-weight: 800; letter-spacing: 8px; user-select: text; }
-  .pedal { position: fixed; bottom: 20px; width: 110px; height: 110px; border-radius: 50%; opacity: .7; display: none; touch-action: none; z-index: 2; }
+  body { margin: 0; font: 15px/1.4 'Segoe UI', system-ui, sans-serif; color: var(--texto); overflow: hidden; height: 100vh;
+    background: radial-gradient(1100px 600px at 15% -10%, #27345c 0, transparent 60%), radial-gradient(900px 500px at 100% 110%, #4a2b3f 0, transparent 60%), var(--fundo); }
+  #tela { position: fixed; inset: 0; display: none; touch-action: none; }
+
+  .painel { position: fixed; top: calc(50% - 22px); left: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw); max-height: calc(100vh - 76px); overflow: auto; padding: 28px; background: #141924f2; border: 1px solid var(--linha); border-radius: 20px; box-shadow: 0 30px 80px #000a; scrollbar-width: thin; }
+  #lobby, #resultado { width: min(900px, 96vw); }
+  #lobby, #resultado { padding: 22px 24px; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: -.5px; }
+  h2 { margin: 0; font-size: 22px; }
+  h3 { margin: 0 0 10px; font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--fraco); }
+  p { margin: 10px 0; }
+  .sub { color: var(--fraco); margin: 4px 0 20px; }
+  .centro { text-align: center; }
+
+  input, select, button { font: inherit; color: var(--texto); border-radius: 10px; }
+  input, select { width: 100%; padding: 10px 12px; background: var(--campo); border: 1px solid var(--linha); user-select: text; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--destaque); outline-offset: 1px; }
+  button { padding: 10px 16px; border: 1px solid var(--linha); background: var(--campo); font-weight: 600; cursor: pointer; transition: transform .12s, border-color .12s, filter .12s; }
+  button:hover:not(:disabled) { border-color: var(--destaque); filter: brightness(1.12); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primario { position: sticky; bottom: 0; z-index: 1; width: 100%; margin-top: 12px; padding: 12px; border: 0; font-size: 17px; font-weight: 800; color: #1c1300; background: linear-gradient(180deg, #ffc94d, #f59e0b); box-shadow: 0 8px 24px #f59e0b44; }
+  .campo { display: block; margin: 0 0 12px; font-size: 13px; color: var(--fraco); }
+  .campo > select, .campo > input, .campo > .linha { margin-top: 5px; }
+  .linha { display: flex; gap: 8px; }
+
+  .jogos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 6px 0 20px; }
+  .jogo { padding: 0; overflow: hidden; text-align: left; border-radius: 16px; background: var(--cartao); }
+  .jogo:hover { transform: translateY(-3px); }
+  .jogo canvas { display: block; width: 100%; height: 120px; object-fit: cover; }
+  .jogo span { display: block; padding: 12px 14px 14px; }
+  .jogo b { display: block; font-size: 17px; }
+  .jogo small { display: block; color: var(--fraco); font-weight: 400; }
+  .jogo em { display: inline-block; margin-top: 8px; font-style: normal; font-size: 13px; color: var(--destaque); }
+  .entrar { display: flex; gap: 8px; padding-top: 18px; border-top: 1px solid var(--linha); }
+  #codigo { text-transform: uppercase; letter-spacing: 4px; font-weight: 700; }
+  .entrar button { white-space: nowrap; }
+  #erro { color: #ff7b72; min-height: 20px; margin-bottom: 0; }
+
+  .topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .topo small { color: var(--fraco); font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; }
+  .codigo { font-size: 30px; font-weight: 800; letter-spacing: 8px; padding: 6px 12px 6px 20px; border: 1px dashed var(--destaque); color: var(--destaque); background: transparent; }
+  .codigo::after { content: attr(data-dica); display: block; font-size: 10px; letter-spacing: 1px; font-weight: 500; color: var(--fraco); }
+  .colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 14px; padding: 16px; }
+
+  ul, ol { list-style: none; padding: 0; margin: 0; }
+  li { padding: 9px 12px; margin-bottom: 6px; background: var(--campo); border-radius: 10px; border-left: 4px solid var(--cor, transparent); }
+  #lista li { display: flex; align-items: center; gap: 10px; }
+  #lista .avatar { width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--cor); display: grid; place-items: center; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000a; }
+  #lista .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  #lista .selo { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--linha); color: var(--fraco); }
+
+  .chave { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 12px; cursor: pointer; }
+  .chave input { appearance: none; width: 42px; height: 24px; flex: none; padding: 0; border-radius: 99px; cursor: pointer; position: relative; }
+  .chave input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--fraco); transition: .15s; }
+  .chave input:checked { background: var(--destaque); border-color: var(--destaque); }
+  .chave input:checked::after { left: 21px; background: #1c1300; }
+
+  #botoesMapa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 10px; }
+  #botoesMapa button { padding: 0 0 6px; overflow: hidden; font-size: 12px; }
+  #botoesMapa i { display: block; height: 30px; margin-bottom: 6px; }
+  #fases { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  #fases li { margin: 0; padding: 4px 10px; font-size: 12px; border-radius: 99px; border: 1px solid var(--linha); }
+  #limpar { font-size: 12px; padding: 6px 10px; margin-bottom: 12px; }
+
+  .escolhas { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; }
+  .escolhas button { padding: 6px 8px 8px; background: var(--cartao); border-width: 2px; border-radius: 14px; }
+  .escolhas button.sel { border-color: var(--destaque); background: #3a2f17; }
+  .escolhas button b { display: block; font-size: 22px; line-height: 1.3; }
+  .escolhas button canvas { display: block; margin: -10px auto 0; max-width: 100%; height: 62px; object-fit: contain; }
+  .escolhas span { display: block; font-size: 14px; }
+  .escolhas small { display: block; font-weight: 400; font-size: 11px; color: var(--fraco); }
+
+  #veiculos { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); text-align: center; }
+  #resultado { text-align: center; }
+  #resTitulo { margin-bottom: 12px; }
+  #resLista li { padding: 5px 12px; margin-bottom: 4px; }
+  #resultado p { margin: 6px 0; }
+  #resLista li { text-align: left; font-weight: 600; }
+  #resLista li:first-child { background: linear-gradient(90deg, #4a3a10, var(--campo)); }
+  #relogio { color: var(--fraco); }
+  #voltar { margin-top: 12px; }
+  #aguarde, #ajuda { text-align: center; color: var(--fraco); }
+  #ajuda { font-size: 12px; margin-bottom: 0; }
+
+  .pedal { position: fixed; bottom: 20px; width: 110px; height: 110px; border-radius: 50%; display: none; touch-action: none; z-index: 2; border: 3px solid #fff8; background: #0007; color: #fff; }
   [hidden] { display: none !important; }
-  #mudo { position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 4; background: #000a; color: #fff; font-size: 13px; padding: 7px 12px; }
-  #sair { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 4; background: #000a; color: #fff; font-size: 13px; padding: 7px 12px; }
-  .escolhas button { background: #3a3f5a; color: #eee; min-width: 120px; }
-  .escolhas button.sel { background: #ffb703; color: #222; }
-  .escolhas button b { display: block; font-size: 30px; }
-  .escolhas small { display: block; font-weight: 400; font-size: 11px; }
+  #mudo, #sair { position: fixed; bottom: 10px; z-index: 4; background: #000b; font-size: 13px; padding: 7px 12px; white-space: nowrap; }
+  #sair { right: calc(50% + 4px); }
+  #mudo { left: calc(50% + 4px); }
+  #mudo[hidden] + #sair { right: auto; left: 50%; transform: translateX(-50%); }
   #upou { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 26px; font-weight: 800; z-index: 3; pointer-events: none; text-shadow: 0 2px 8px #000; opacity: 0; }
   #upou b { display: block; font-size: 110px; }
   #upou.anima { animation: upou 1.4s ease-out; }
@@ -36,38 +109,56 @@
 
 <div class="painel" id="menu">
   <h1>Jogos de Integração</h1>
-  <input id="nome" placeholder="Seu nome" maxlength="14">
-  <div><button data-criar="tinta">Criar Guerra de Tinta</button><button data-criar="corrida">Criar Morro Acima</button></div>
-  <div><input id="codigo" placeholder="Código" maxlength="4" size="6"><button id="entrar">Entrar na sala</button></div>
+  <p class="sub">Escolha um jogo, crie a sala e passe o código para a equipe.</p>
+  <label class="campo">Seu nome<input id="nome" placeholder="Como o time te chama" maxlength="14"></label>
+  <div class="jogos">
+    <button class="jogo" data-criar="tinta"><canvas id="arteTinta" width="480" height="240"></canvas><span><b>Guerra de Tinta</b><small>Paintball todos contra todos, com poderes e armadilhas</small><em>Criar sala →</em></span></button>
+    <button class="jogo" data-criar="corrida"><canvas id="arteCorrida" width="480" height="240"></canvas><span><b>Morro Acima</b><small>Corrida em morros com giros e upgrades</small><em>Criar sala →</em></span></button>
+  </div>
+  <div class="entrar"><input id="codigo" placeholder="CÓDIGO" maxlength="4" autocomplete="off"><button id="entrar">Entrar na sala</button></div>
   <p id="erro"></p>
 </div>
 
 <div class="painel" id="lobby" hidden>
-  <h2 id="titulo"></h2>
-  <div class="codigo" id="cod"></div>
-  <ul id="lista"></ul>
-  <div id="veiculos" class="escolhas"></div>
-  <div id="estilo">
-    <div>Som do disparo: <select id="somTiro"></select></div>
-    <div>Grito ao acertar: <select id="grito"></select></div>
+  <div class="topo">
+    <div><small>Sala de espera</small><h2 id="titulo"></h2></div>
+    <button class="codigo" id="cod" data-dica="CLIQUE PARA COPIAR"></button>
   </div>
-  <div id="opcoes">
-    <div id="opTinta">Duração: <select id="minutos"><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option></select>
-      <div><label><input type="checkbox" id="poderes" checked> Poderes especiais no mapa</label></div>
-      <div><label><input type="checkbox" id="armadilhas" checked> Armadilhas no cenário (pegadinhas)</label></div>
-    </div>
-    <div id="opCorrida">
-      <div>Veículo: <select id="fixo"><option value="">Cada um escolhe o seu</option></select></div>
-      <div>Monte as fases (na ordem):</div>
-      <div id="botoesMapa"></div>
-      <ol id="fases"></ol>
-      <button id="limpar">Limpar fases</button>
-    </div>
-    <div>Bots para treinar: <select id="bots"><option value="0">nenhum</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
-      nível <select id="nivel"><option value="facil">fácil</option><option value="medio" selected>médio</option><option value="dificil">difícil</option></select></div>
-    <button id="comecar">Começar</button>
+  <div class="colunas">
+    <section class="cartao">
+      <h3 id="conta">Jogadores</h3>
+      <ul id="lista"></ul>
+      <div id="veiculos" class="escolhas"></div>
+    </section>
+    <section class="cartao">
+      <h3>Configuração</h3>
+      <div id="estilo">
+        <label class="campo">Som do disparo<select id="somTiro"></select></label>
+        <label class="campo">Grito ao acertar<select id="grito"></select></label>
+      </div>
+      <div id="opcoes">
+        <div id="opTinta">
+          <label class="campo">Duração<select id="minutos"><option value="2">2 minutos</option><option value="3" selected>3 minutos</option><option value="5">5 minutos</option></select></label>
+          <label class="chave">Poderes especiais no mapa<input type="checkbox" id="poderes" checked></label>
+          <label class="chave">Armadilhas no cenário<input type="checkbox" id="armadilhas" checked></label>
+        </div>
+        <div id="opCorrida">
+          <label class="campo">Veículo<select id="fixo"><option value="">Cada um escolhe o seu</option></select></label>
+          <div class="campo">Fases, na ordem<div id="botoesMapa"></div></div>
+          <ol id="fases"></ol>
+          <button id="limpar">Limpar fases</button>
+        </div>
+        <div class="campo" id="campoBots">Bots para treinar
+          <div class="linha">
+            <select id="bots" aria-label="Quantidade de bots"><option value="0">nenhum</option><option value="1">1 bot</option><option value="2">2 bots</option><option value="3">3 bots</option><option value="4">4 bots</option><option value="5">5 bots</option><option value="6">6 bots</option><option value="7">7 bots</option></select>
+            <select id="nivel" aria-label="Nível dos bots"><option value="facil">fácil</option><option value="medio" selected>médio</option><option value="dificil">difícil</option></select>
+          </div>
+        </div>
+      </div>
+      <p id="aguarde">Esperando o dono da sala começar…</p>
+    </section>
   </div>
-  <p id="aguarde">Esperando o dono da sala começar…</p>
+  <button id="comecar" class="primario">Começar partida</button>
   <p id="ajuda"></p>
 </div>
 
@@ -78,7 +169,7 @@
     <p id="creditos"></p>
     <div id="botoesUp" class="escolhas"></div>
     <div id="veicOficina" class="escolhas"></div>
-    <button id="pronto">✔ Pronto!</button>
+    <button id="pronto" class="primario">✔ Pronto!</button>
     <p id="quemPronto"></p>
     <p id="relogio"></p>
   </div>
@@ -108,8 +199,9 @@ const mostrar = (...ids) => ['menu', 'lobby', 'resultado'].forEach(i => $(i).hid
 const item = (pai, texto, cor) => {
   const li = document.createElement('li');
   li.textContent = texto;
-  if (cor) li.style.color = cor;
+  if (cor) li.style.setProperty('--cor', cor);
   pai.append(li);
+  return li;
 };
 // ícones dos upgrades já comprados, ex.: ⚙️2 🛞1
 const icones = up => Object.entries(up).map(([k, n]) => F.UPGRADES[k].icone + n).join(' ');
@@ -146,7 +238,17 @@ function atualizarSala(s) {
   $('titulo').textContent = corrida ? 'Morro Acima' : 'Guerra de Tinta';
   $('cod').textContent = s.codigo;
   $('lista').replaceChildren();
-  s.jogadores.forEach(j => item($('lista'), (corrida ? F.VEICULOS[j.veiculo].icone + ' ' : '') + j.nome + (j.id === s.dono ? ' (dono)' : '') + ' ' + icones(j.up), j.cor));
+  $('conta').textContent = `Jogadores · ${s.jogadores.length}`;
+  s.jogadores.forEach(j => {
+    const li = item($('lista'), '', j.cor);
+    const parte = (classe, texto) => { const e = document.createElement('span'); e.className = classe; e.textContent = texto; li.append(e); };
+    parte('avatar', Array.from(j.nome.replace('🤖 ', ''))[0].toUpperCase());
+    parte('nome', j.nome);
+    if (corrida) parte('veic', `${F.VEICULOS[j.veiculo].icone} ${icones(j.up)}`);
+    if (j.id === s.dono) parte('selo', 'dono');
+    else if (j.id === eu) parte('selo', 'você');
+  });
+  $('comecar').hidden = !dono;
   $('opcoes').hidden = !dono;
   $('aguarde').hidden = dono;
   $('opTinta').hidden = corrida;
@@ -163,6 +265,32 @@ function atualizarSala(s) {
 }
 
 $('voltar').onclick = () => mostrar('lobby');
+$('cod').onclick = async () => {
+  try { await navigator.clipboard.writeText(sala.codigo); $('cod').setAttribute('data-dica', 'COPIADO!'); }
+  catch { $('cod').setAttribute('data-dica', 'PASSE ESTE CÓDIGO'); } // sem https o navegador não deixa copiar
+  setTimeout(() => $('cod').setAttribute('data-dica', 'CLIQUE PARA COPIAR'), 1800);
+};
+
+// capas dos jogos, com os próprios desenhos do jogo
+(() => {
+  const t = $('arteTinta').getContext('2d'), c = $('arteCorrida').getContext('2d');
+  t.save(); t.translate(-150, -120);
+  A.fundo(t, { w: 900, h: 500 }, [[190, 150, 60, 180], [520, 260, 120, 60]]);
+  [[500, 190, '#e6194b'], [530, 205, '#e6194b'], [330, 300, '#4363d8']].forEach(p => A.mancha(t, ...p));
+  t.restore();
+  for (const [x, y, ang, cor] of [[120, 140, -0.25, '#4363d8'], [370, 100, 2.85, '#e6194b']]) {
+    t.save(); t.translate(x, y); t.scale(2.4, 2.4); A.jogador(t, { x: 0, y: 0, ang, cor, andando: false, tempo: 0 }); t.restore();
+  }
+  for (const [x, y] of [[215, 118], [260, 108], [305, 100]]) { t.fillStyle = '#e6194b'; t.beginPath(); t.arc(x, y, 7, 0, 7); t.fill(); }
+
+  const ceu = c.createLinearGradient(0, 0, 0, 240);
+  ceu.addColorStop(0, '#5bb8f5'); ceu.addColorStop(1, '#cdeeff');
+  c.fillStyle = ceu; c.fillRect(0, 0, 480, 240);
+  c.fillStyle = '#4a9b3f'; c.beginPath(); c.moveTo(0, 240); c.lineTo(0, 200); c.quadraticCurveTo(130, 160, 250, 200); c.quadraticCurveTo(370, 240, 480, 130); c.lineTo(480, 240); c.fill();
+  c.save(); c.translate(225, 128); c.rotate(-0.22); c.scale(1.6, 1.6);
+  D.veiculo(c, { tipo: 'jipe', v: F.VEICULOS.jipe, cor: '#e6194b', gas: true, tempo: 0.2 });
+  c.restore();
+})();
 
 // som ligado ou desligado, nos dois jogos
 const rotuloSom = () => { $('mudo').textContent = S.mudo?.() ? '🔇 Som desligado' : '🔊 Som ligado'; };
@@ -209,7 +337,12 @@ const desenharFases = () => {
   $('fases').replaceChildren();
   (fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3)).forEach((k, i) => item($('fases'), `${i + 1}. ${F.MAPAS[k].nome}`));
 };
-Object.entries(F.MAPAS).forEach(([k, m]) => botao($('botoesMapa'), '+ ' + m.nome, () => { if (fases.length < 12) fases.push(k); desenharFases(); }));
+Object.entries(F.MAPAS).forEach(([k, m]) => {
+  const b = botao($('botoesMapa'), '', () => { if (fases.length < 12) fases.push(k); desenharFases(); });
+  const amostra = document.createElement('i');
+  amostra.style.background = `linear-gradient(160deg, ${m.ceu} 55%, ${m.solo} 56%)`;
+  b.append(amostra, '+ ' + m.nome);
+});
 $('limpar').onclick = () => { fases = []; desenharFases(); };
 desenharFases();
 </script>

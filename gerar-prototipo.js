@@ -63,16 +63,17 @@ function trocar(texto, velho, novo) {
 let html = ler('index.html');
 html = trocar(html, '<title>Jogos de Integração</title>', `<title>Morro Acima (protótipo)</title>
 <meta name="claude:search" content="Protótipo de jogo 2D de corrida em morros para um jogador. Escolha veículo e fases, faça giros e saltos, e melhore o carro entre as fases. Jogável com teclado ou botões na tela.">`);
-html = trocar(html, '<h1>Jogos de Integração</h1>', '<h1>Morro Acima</h1><p>Protótipo para um jogador</p>');
-html = trocar(html, '<div>Bots para treinar:', '<div hidden>Bots para treinar:');
-html = trocar(html, '<button data-criar="tinta">Criar Guerra de Tinta</button><button data-criar="corrida">Criar Morro Acima</button>', '<button data-criar="corrida">Jogar</button>');
-html = trocar(html, '<div><input id="codigo"', '<div hidden><input id="codigo"');
-html = trocar(html, '<div class="codigo" id="cod"></div>', '<div class="codigo" id="cod" hidden></div>');
+html = trocar(html, 'id="campoBots"', 'id="campoBots" hidden');
+html = trocar(html, '<h1>Jogos de Integração</h1>', '<h1>Morro Acima</h1>');
+html = trocar(html, 'Escolha um jogo, crie a sala e passe o código para a equipe.', 'Protótipo para um jogador.');
+html = trocar(html, 'data-criar="tinta"', 'data-criar="tinta" hidden');
+html = trocar(html, 'class="entrar"', 'class="entrar" hidden');
+html = trocar(html, 'id="cod" data-dica', 'id="cod" hidden data-dica');
 html = trocar(html, '<script src="fisica.js"></script>', `<script>${ler('fisica.js')}</script>\n<script>(${servidorLocal})();</script>`);
 html = trocar(html, '<script src="desenho.js"></script>', `<script>${ler('desenho.js')}</script>`);
 html = trocar(html, '<script src="som.js"></script>', `<script>${ler('som.js')}</script>`);
 html = trocar(html, '<script src="paintball.js"></script>\n', '');
-html = trocar(html, '<script src="arena.js"></script>\n', '');
+html = trocar(html, '<script src="arena.js"></script>', `<script>${ler('arena.js')}</script>`);
 html = trocar(html, '<script src="corrida.js"></script>', `<script>${ler('corrida.js')}</script>`);
 fs.writeFileSync(path.join(__dirname, 'prototipo.html'), html);
 console.log('prototipo.html', (html.length / 1024).toFixed(0) + ' KB');

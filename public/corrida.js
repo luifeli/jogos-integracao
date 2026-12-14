@@ -184,9 +184,10 @@
 
   function escolhas(pai, lista) {
     pai.replaceChildren();
-    lista.forEach(({ icone, titulo, texto, sel, desligado, acao }) => {
+    lista.forEach(({ icone, titulo, texto, sel, desligado, acao, desenho }) => {
       const b = botao(pai, '', acao);
-      for (const [tag, t] of [['b', icone], ['span', titulo], ['small', texto]]) {
+      if (desenho) b.append(desenho);
+      for (const [tag, t] of [...(desenho ? [] : [['b', icone]]), ['span', titulo], ['small', texto]]) {
         const e = document.createElement(tag); e.textContent = t; b.append(e);
       }
       b.className = sel ? 'sel' : '';
@@ -194,11 +195,21 @@
     });
   }
 
+  // o veículo desenhado na cor do jogador
+  function miniatura(tipo) {
+    const v = F.VEICULOS[tipo], c = document.createElement('canvas');
+    c.width = 130; c.height = 80;
+    const g = c.getContext('2d'), escala = Math.min(1, 118 / (v.L + 2 * v.R + 22));
+    g.translate(65, 76 - v.R * escala); g.scale(escala, escala);
+    D.veiculo(g, { tipo, v, cor: eusou().cor });
+    return c;
+  }
+
   function garagem(pai) {
     const fixo = F.VEICULOS[sala.fixo];
     if (fixo) return pai.replaceChildren(`${fixo.icone} Todos de ${fixo.nome} (escolha do dono da sala)`);
     escolhas(pai, Object.entries(F.VEICULOS).map(([k, v]) => ({
-      icone: v.icone, titulo: v.nome, texto: v.desc, sel: eusou().veiculo === k, acao: () => enviar({ t: 'veiculo', v: k }),
+      desenho: miniatura(k), titulo: v.nome, texto: v.desc, sel: eusou().veiculo === k, acao: () => enviar({ t: 'veiculo', v: k }),
     })));
   }
 
