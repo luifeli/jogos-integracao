@@ -89,6 +89,8 @@
       for (let i = 0; i < 9; i++) nota(ac, saida, { onda: 'sawtooth', de: 110 - i * 5, ate: 60, em: i * 0.07, dura: 0.16, vol: 0.22 });
       estalo(ac, saida, { dura: 0.8, filtro: 400, vol: 0.5 });
     },
+    estouro(ac, saida) { estalo(ac, saida, { dura: 0.12, filtro: 5000, vol: 0.7 }); nota(ac, saida, { onda: 'sine', de: 600, ate: 90, dura: 0.07, vol: 0.3 }); },
+    flecha(ac, saida) { nota(ac, saida, { onda: 'triangle', de: 420, ate: 140, dura: 0.12, vol: 0.25 }); estalo(ac, saida, { em: 0.02, dura: 0.18, filtro: 2200, vol: 0.25 }); },
     campeao(ac, saida) { // fanfarra: dó mi sol dó... sol DÓ
       [[523, 0, 0.15], [659, 0.15, 0.15], [784, 0.3, 0.15], [1047, 0.45, 0.35], [784, 0.85, 0.15], [1047, 1.02, 0.9]].forEach(([de, em, dura]) => {
         nota(ac, saida, { de, em, dura, vol: 0.18 });

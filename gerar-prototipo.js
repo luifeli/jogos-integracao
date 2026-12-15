@@ -70,6 +70,11 @@ html = trocar(html, 'Escolha um jogo, crie a sala e passe o código para a equip
 html = trocar(html, 'data-criar="tinta"', 'data-criar="tinta" hidden');
 html = trocar(html, 'data-criar="queimada"', 'data-criar="queimada" hidden');
 html = trocar(html, '<script src="queimada.js"></script>\n', '');
+html = trocar(html, 'data-criar="baloes"', 'data-criar="baloes" hidden');
+html = trocar(html, '<script src="baloes.js"></script>\n', '');
+html = trocar(html, 'data-criar="robos"', 'data-criar="robos" hidden');
+html = trocar(html, '<script src="robos-motor.js"></script>\n', '');
+html = trocar(html, '<script src="robos.js"></script>\n', '');
 html = trocar(html, 'class="entrar"', 'class="entrar" hidden');
 html = trocar(html, 'id="cod" data-dica', 'id="cod" hidden data-dica');
 html = trocar(html, '<script src="fisica.js"></script>', `<script>${ler('fisica.js')}</script>\n<script>(${servidorLocal})();</script>`);

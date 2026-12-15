@@ -14,7 +14,7 @@
   #tela { position: fixed; inset: 0; display: none; touch-action: none; }
 
   .painel { position: fixed; top: calc(50% - 22px); left: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw); max-height: calc(100vh - 76px); overflow: auto; padding: 28px; background: #141924f2; border: 1px solid var(--linha); border-radius: 20px; box-shadow: 0 30px 80px #000a; scrollbar-width: thin; }
-  #menu { width: min(780px, 95vw); }
+  #menu { width: min(1040px, 95vw); }
   #lobby, #resultado { width: min(900px, 96vw); }
   #lobby, #resultado { padding: 22px 24px; }
   h1 { margin: 0; font-size: 30px; letter-spacing: -.5px; }
@@ -35,7 +35,7 @@
   .campo > select, .campo > input, .campo > .linha { margin-top: 5px; }
   .linha { display: flex; gap: 8px; }
 
-  .jogos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 6px 0 20px; }
+  .jogos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 6px 0 20px; }
   .jogo { padding: 0; overflow: hidden; text-align: left; border-radius: 16px; background: var(--cartao); }
   .jogo:hover { transform: translateY(-3px); }
   .jogo canvas { display: block; width: 100%; height: 120px; object-fit: cover; }
@@ -65,6 +65,25 @@
   #times button.sel { background: var(--cor); color: #fff; }
   #sortear { grid-column: 1 / -1; }
   button#agarra { width: 92px; height: 92px; right: 176px; bottom: 30px; font-size: 13px; }
+
+  #oficinaRobo { width: min(1100px, 97vw); padding: 16px 18px; }
+  .oficina-cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; }
+  #abas, #paleta, #modelos { display: flex; flex-wrap: wrap; gap: 6px; }
+  #abas button, #paleta button, #modelos button { font-size: 12px; padding: 6px 9px; }
+  #abas button.sel { background: var(--destaque); color: #1c1300; }
+  #dicaAba { font-size: 12px; color: var(--fraco); margin: 8px 0; }
+  #blocos { max-height: 34vh; overflow: auto; margin-bottom: 10px; }
+  #blocos li { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; font-size: 13px; }
+  #blocos li span { flex: 1; }
+  #blocos li button { padding: 2px 9px; font-size: 12px; }
+  #blocos li button.valor { min-width: 58px; color: var(--destaque); }
+  #blocos li.vazio { color: var(--fraco); }
+  #blocos li.agora { background: #3a2f17; box-shadow: inset 0 0 0 2px var(--destaque); }
+  #abas button.agora { border-color: #3ddc68; box-shadow: 0 0 0 2px #3ddc6888; }
+  #treino { width: 100%; border-radius: 10px; display: block; margin: 6px 0 10px; }
+  #roboPronto { position: static; }
+  @media (max-width: 700px) { .oficina-cols { grid-template-columns: 1fr; } }
+  @media (max-height: 520px) { #blocos { max-height: 30vh; } #dicaAba { display: none; } }
 
   ul, ol { list-style: none; padding: 0; margin: 0; }
   li { padding: 9px 12px; margin-bottom: 6px; background: var(--campo); border-radius: 10px; border-left: 4px solid var(--cor, transparent); }
@@ -160,6 +179,8 @@
   <div class="jogos">
     <button class="jogo" data-criar="tinta"><canvas id="arteTinta" width="480" height="240"></canvas><span><b>Guerra de Tinta</b><small>Paintball todos contra todos, com poderes e armadilhas</small><em>Criar sala →</em></span></button>
     <button class="jogo" data-criar="queimada"><canvas id="arteQueimada" width="480" height="240"></canvas><span><b>Bola Queimada</b><small>Time Azul contra Time Vermelho, com várias bolas</small><em>Criar sala →</em></span></button>
+    <button class="jogo" data-criar="baloes"><canvas id="arteBaloes" width="480" height="240"></canvas><span><b>Arco e Balão</b><small>Calcule a subida e acerte os balões com o arco</small><em>Criar sala →</em></span></button>
+    <button class="jogo" data-criar="robos"><canvas id="arteRobos" width="480" height="240"></canvas><span><b>Arena de Robôs</b><small>Programe seu robô com blocos e veja quem vence</small><em>Criar sala →</em></span></button>
     <button class="jogo" data-criar="corrida"><canvas id="arteCorrida" width="480" height="240"></canvas><span><b>Morro Acima</b><small>Corrida em morros com giros e upgrades</small><em>Criar sala →</em></span></button>
   </div>
   <div class="entrar"><input id="codigo" placeholder="CÓDIGO" maxlength="4" autocomplete="off"><button id="entrar">Entrar na sala</button></div>
@@ -184,7 +205,7 @@
       <div id="estilo">
         <label class="campo" id="campoMira">Mira com o mouse<select id="modoMira"><option value="clique">apontar e clicar</option><option value="estilingue">estilingue: puxar para trás e soltar</option></select></label>
         <label class="campo" id="campoSom">Som do disparo<select id="somTiro"></select></label>
-        <label class="campo">Grito ao acertar<select id="grito"></select></label>
+        <label class="campo" id="campoGrito">Grito ao acertar<select id="grito"></select></label>
       </div>
       <div id="opcoes">
         <div id="opTinta">
@@ -196,6 +217,14 @@
           <label class="campo">Tempo de cada rodada<select id="rodada"><option value="60">1 minuto</option><option value="120" selected>2 minutos</option><option value="180">3 minutos</option></select></label>
           <label class="campo">Bolas em jogo<select id="bolas"><option value="0">automático (conforme a turma)</option><option value="-1">uma por jogador</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="8">8</option></select></label>
           <label class="chave">Poderes especiais na quadra<input type="checkbox" id="poderesQ" checked></label>
+        </div>
+        <div id="opBaloes">
+          <label class="campo">Duração<select id="duracaoB"><option value="60">1 minuto</option><option value="90" selected>1 minuto e meio</option><option value="120">2 minutos</option></select></label>
+          <label class="chave">Balões especiais (ouro, bomba, relógio)<input type="checkbox" id="especiais" checked></label>
+          <label class="chave">Vento mudando<input type="checkbox" id="vento"></label>
+        </div>
+        <div id="opRobos">
+          <label class="campo">Tempo para montar o robô<select id="montagem"><option value="60">1 minuto</option><option value="180">3 minutos</option><option value="300" selected>5 minutos</option><option value="600">10 minutos</option></select></label>
         </div>
         <div id="opCorrida">
           <label class="campo">Veículo<select id="fixo"><option value="">Cada um escolhe o seu</option></select></label>
@@ -229,6 +258,26 @@
     <p id="relogio"></p>
   </div>
   <button id="voltar">Voltar à sala</button>
+</div>
+
+<div class="painel" id="oficinaRobo" hidden>
+  <div class="topo"><div><small id="roboProntos"></small><h2 id="roboTempo">Monte seu robô</h2></div><small id="roboUltimo"></small></div>
+  <div class="oficina-cols">
+    <section class="cartao esquerda">
+      <div id="abas"></div>
+      <p id="dicaAba"></p>
+      <ol id="blocos"></ol>
+      <h3>Adicionar bloco</h3>
+      <div id="paleta"></div>
+    </section>
+    <section class="cartao">
+      <h3>Treino (seu robô é o amarelo)</h3>
+      <canvas id="treino" width="640" height="400"></canvas>
+      <h3>Começar de um modelo</h3>
+      <div id="modelos"></div>
+      <button id="roboPronto" class="primario"></button>
+    </section>
+  </div>
 </div>
 
 <div id="upou"></div>
@@ -303,7 +352,7 @@ function atualizarSala(s) {
   sala = s;
   const dono = s.dono === eu, corrida = s.jogo === 'corrida';
   const queimada = s.jogo === 'queimada';
-  $('titulo').textContent = { corrida: 'Morro Acima', queimada: 'Bola Queimada', tinta: 'Guerra de Tinta' }[s.jogo];
+  $('titulo').textContent = { corrida: 'Morro Acima', queimada: 'Bola Queimada', tinta: 'Guerra de Tinta', baloes: 'Arco e Balão', robos: 'Arena de Robôs' }[s.jogo];
   $('cod').textContent = s.codigo;
   const local = ['localhost', '127.0.0.1'].includes(location.hostname); // esse endereço só funciona neste computador
   $('link').value = `${local && rede ? rede : location.origin}/?sala=${s.codigo}`;
@@ -325,14 +374,23 @@ function atualizarSala(s) {
   $('opQueimada').hidden = !queimada;
   $('times').hidden = !queimada;
   $('sortear').hidden = !dono;
-  $('campoSom').hidden = queimada;
+  const baloes = s.jogo === 'baloes';
+  $('opBaloes').hidden = !baloes;
+  $('campoSom').hidden = queimada || baloes;
+  $('campoGrito').hidden = baloes;
   const meuTime = s.jogadores.find(j => j.id === eu)?.time;
   document.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('sel', +b.dataset.time === meuTime));
   $('opCorrida').hidden = !corrida;
   $('veiculos').hidden = !corrida;
-  $('estilo').hidden = corrida;
+  const robos = s.jogo === 'robos';
+  $('opRobos').hidden = !robos;
+  $('estilo').hidden = corrida || robos;
   if (!corrida && !anterior) enviarEstilo();
-  $('ajuda').textContent = queimada
+  $('ajuda').textContent = robos
+    ? 'Monte a sequência de movimentos do seu robô com blocos, teste no treino e veja a batalha. 3 batalhas, com ajuste entre elas.'
+    : baloes
+    ? (celular ? 'Arraste para trás e solte para atirar. A flecha leva um tempo: atire onde o balão vai estar.' : 'Mire com o mouse, segure para dar força e solte (ou escolha estilingue). Atire onde o balão vai estar.')
+    : queimada
     ? (celular ? 'Polegar esquerdo anda. Arraste o direito para mirar e solte para arremessar. AGARRAR na hora certa pega a bola.' : 'Mover: WASD. Mirar: mouse. Segure o clique até a barra ficar vermelha (arremesso forte, não dá para agarrar) e solte. Espaço agarra.')
     : celular
     ? (corrida ? 'Toque em ACELERA e FREIO. No ar, acelerar levanta a frente e frear abaixa.' : 'Polegar esquerdo anda. Polegar direito mira e atira (arraste). 3 tintas eliminam.')
@@ -479,7 +537,7 @@ $('sair').onclick = () => {
   location.href = location.pathname; // sem o ?sala= do convite
 };
 try { $('nome').value = sessionStorage.getItem('nome') || ''; } catch {}
-$('comecar').onclick = () => enviar(sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
+$('comecar').onclick = () => enviar(sala.jogo === 'robos' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, montagem: +$('montagem').value } : sala.jogo === 'baloes' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoB').value, especiais: $('especiais').checked, vento: $('vento').checked } : sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
 
 const desenharFases = () => {
   $('fases').replaceChildren();
@@ -497,5 +555,8 @@ desenharFases();
 <script src="paintball.js"></script>
 <script src="corrida.js"></script>
 <script src="queimada.js"></script>
+<script src="baloes.js"></script>
+<script src="robos-motor.js"></script>
+<script src="robos.js"></script>
 </body>
 </html>

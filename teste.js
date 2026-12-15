@@ -64,6 +64,18 @@ assert.notStrictEqual(h(1), h(2));
   assert.strictEqual(r.status, 0, 'queimada falhou');
 }
 
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-baloes.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'balões falharam');
+}
+
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-robos.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'robôs falharam');
+}
+
 const PORT = 3457;
 const srv = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT, OFICINA_S: 60 } });
 const cliente = () => new Promise(ok => {
@@ -141,6 +153,29 @@ srv.stdout.once('data', async () => {
       assert.strictEqual(e.jogadores.length, 4);
       assert.strictEqual(e.jogadores.filter(j => j.time === 0).length, 2);
       assert.strictEqual(e.jogadores.find(j => j.nome === 'Ana').time, 1);
+      a.close();
+    }
+    { // arco e balão: flecha pela rede
+      const a = await cliente();
+      a.envia({ t: 'criar', jogo: 'baloes', nome: 'Ana' });
+      await a.espera('sala');
+      a.envia({ t: 'comecar', segundos: 60, bots: 2 });
+      assert.strictEqual((await a.espera('estado')).jogadores.length, 3);
+      await new Promise(r => setTimeout(r, 4300));
+      a.envia({ t: 'flecha', ang: -1.5, forca: 0.8 });
+      let e;
+      do e = await a.espera('estado'); while (!e.flechas.length);
+      a.close();
+    }
+    { // arena de robôs: programa pela rede e batalha
+      const a = await cliente();
+      a.envia({ t: 'criar', jogo: 'robos', nome: 'Ana' });
+      await a.espera('sala');
+      a.envia({ t: 'comecar', montagem: 60 });
+      assert.strictEqual((await a.espera('montar')).jogadores, 2);
+      a.envia({ t: 'programa', p: require('./public/robos-motor.js').PRONTOS.cacador.programa });
+      a.envia({ t: 'pronto', v: true });
+      assert.strictEqual((await a.espera('estado')).robos.length, 2);
       a.close();
     }
     console.log('OK');

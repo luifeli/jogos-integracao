@@ -7,10 +7,14 @@ const F = require('./public/fisica.js');
 const A = require('./public/arena.js');
 const BOTS = require('./bots.js');
 const Q = require('./queimada.js');
+const B = require('./baloes.js');
+const Robos = require('./robos.js');
+const M = require('./public/robos-motor.js');
+const REGRAS = { queimada: Q, baloes: B, robos: Robos }; // jogos com regras em módulo próprio
 
 const PORT = process.env.PORT || 3000;
 const OFICINA_S = Number(process.env.OFICINA_S) || 30; // tempo para upgrade entre fases
-const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js' };
+const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js' };
 
 const server = http.createServer((req, res) => {
   const nome = ARQUIVOS[req.url.split('?')[0]];
@@ -310,6 +314,13 @@ function comecar(sala, m) {
     if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel); // sozinho não tem jogo
     Q.comecar(sala, m);
     lobby(sala);
+  } else if (sala.jogo === 'baloes') {
+    B.comecar(sala, m);
+    lobby(sala);
+  } else if (sala.jogo === 'robos') {
+    if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel); // batalha precisa de adversário
+    Robos.comecar(sala, m);
+    lobby(sala);
   } else {
     const mapas = Array.isArray(m.mapas) ? m.mapas.filter(k => Object.hasOwn(F.MAPAS, k)).slice(0, 12) : [];
     if (!mapas.length) return;
@@ -342,7 +353,7 @@ wss.on('connection', ws => {
         let codigo;
         do codigo = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
         while (salas.has(codigo));
-        s = { codigo, jogo: ['corrida', 'queimada'].includes(m.jogo) ? m.jogo : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
+        s = { codigo, jogo: ['corrida', 'queimada', 'baloes', 'robos'].includes(m.jogo) ? m.jogo : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
         salas.set(codigo, s);
       } else {
         s = salas.get(String(m.codigo || '').toUpperCase());
@@ -354,7 +365,7 @@ wss.on('connection', ws => {
       p.cor = corLivre(sala);
       p.time = Q.menorTime(sala);
       sala.jogadores.set(p.id, p);
-      enviar(p, { t: 'oi', id: p.id, arena: sala.jogo === 'queimada' ? Q.QUADRA : ARENA, paredes: PAREDES, rede: enderecoRede() });
+      enviar(p, { t: 'oi', id: p.id, arena: { queimada: Q.QUADRA, baloes: B.CEU, robos: M.ARENA }[sala.jogo] || ARENA, paredes: PAREDES, rede: enderecoRede() });
       if (sala.jogo === 'queimada' && sala.estado === 'jogando') Q.entrar(sala, p);
       if (sala.jogo === 'tinta' && sala.estado === 'jogando') nascer(sala, p);
       lobby(sala);
@@ -370,6 +381,10 @@ wss.on('connection', ws => {
       const nome = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v); // o cliente ignora nomes que não conhece
       if (nome(m.som)) p.som = m.som;
       if (nome(m.frase)) p.frase = m.frase;
+    } else if (sala.jogo === 'robos') {
+      Robos.mensagem(sala, p, m);
+    } else if (sala.jogo === 'baloes') {
+      if (m.t === 'flecha' && Number.isFinite(m.ang) && Number.isFinite(m.forca)) B.atirar(sala, p, m.ang, m.forca);
     } else if (sala.jogo === 'queimada' && sala.estado !== 'jogando') {
       if (m.t === 'time' && (m.v === 0 || m.v === 1)) { p.time = m.v; lobby(sala); }
       else if (m.t === 'sortear' && dono) {
@@ -426,8 +441,8 @@ if (require.main === module) setInterval(() => {
   antes = agora;
   salas.forEach(sala => {
     if (sala.jogo === 'tinta' && sala.estado === 'jogando') tickTinta(sala, dt);
-    else if (sala.jogo === 'queimada' && sala.estado === 'jogando') {
-      Q.tick(sala, dt, msg => todos(sala, msg));
+    else if (REGRAS[sala.jogo] && sala.estado === 'jogando') {
+      REGRAS[sala.jogo].tick(sala, dt, msg => todos(sala, msg));
       if (sala.estado === 'fim') lobby(sala);
     } else { correrBots(sala, dt); checarFase(sala); }
   });

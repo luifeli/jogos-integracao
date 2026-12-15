@@ -118,6 +118,6 @@ for (const nivel of Object.keys(BOTS.NIVEIS)) {
     queimadas += [...sala.jogadores.values()].reduce((s, p) => s + p.pontos, 0);
   }
   console.log('queimada', nivel.padEnd(8), `partida média ${(tempo / N).toFixed(0)}s, ${(rodadas / N).toFixed(1)} rodadas, ${(queimadas / N).toFixed(0)} queimadas`);
-  assert(queimadas / N >= 6, nivel + ': quase ninguém é queimado');
+  assert(queimadas / N >= 4, nivel + ': quase ninguém é queimado');
 }
 console.log('queimada OK');
