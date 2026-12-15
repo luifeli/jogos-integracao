@@ -14,6 +14,7 @@
   #tela { position: fixed; inset: 0; display: none; touch-action: none; }
 
   .painel { position: fixed; top: calc(50% - 22px); left: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw); max-height: calc(100vh - 76px); overflow: auto; padding: 28px; background: #141924f2; border: 1px solid var(--linha); border-radius: 20px; box-shadow: 0 30px 80px #000a; scrollbar-width: thin; }
+  #menu { width: min(780px, 95vw); }
   #lobby, #resultado { width: min(900px, 96vw); }
   #lobby, #resultado { padding: 22px 24px; }
   h1 { margin: 0; font-size: 30px; letter-spacing: -.5px; }
@@ -34,7 +35,7 @@
   .campo > select, .campo > input, .campo > .linha { margin-top: 5px; }
   .linha { display: flex; gap: 8px; }
 
-  .jogos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 6px 0 20px; }
+  .jogos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 6px 0 20px; }
   .jogo { padding: 0; overflow: hidden; text-align: left; border-radius: 16px; background: var(--cartao); }
   .jogo:hover { transform: translateY(-3px); }
   .jogo canvas { display: block; width: 100%; height: 120px; object-fit: cover; }
@@ -51,8 +52,19 @@
   .topo small { color: var(--fraco); font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; }
   .codigo { font-size: 30px; font-weight: 800; letter-spacing: 8px; padding: 6px 12px 6px 20px; border: 1px dashed var(--destaque); color: var(--destaque); background: transparent; }
   .codigo::after { content: attr(data-dica); display: block; font-size: 10px; letter-spacing: 1px; font-weight: 500; color: var(--fraco); }
+  .convite { display: flex; gap: 8px; margin: -6px 0 14px; }
+  .convite input { flex: 1; min-width: 0; font-size: 13px; color: var(--fraco); }
+  .convite button { white-space: nowrap; }
+  #menu.convidado .jogos { display: none; }
+  #menu.convidado .entrar { border-top: 0; flex-direction: column; }
   .colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
   .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 14px; padding: 16px; }
+
+  #times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  #times button[data-time] { border-width: 2px; border-color: var(--cor); }
+  #times button.sel { background: var(--cor); color: #fff; }
+  #sortear { grid-column: 1 / -1; }
+  button#agarra { width: 92px; height: 92px; right: 176px; bottom: 30px; font-size: 13px; }
 
   ul, ol { list-style: none; padding: 0; margin: 0; }
   li { padding: 9px 12px; margin-bottom: 6px; background: var(--campo); border-radius: 10px; border-left: 4px solid var(--cor, transparent); }
@@ -96,10 +108,8 @@
 
   .pedal { position: fixed; bottom: 20px; width: 110px; height: 110px; border-radius: 50%; display: none; touch-action: none; z-index: 2; border: 3px solid #fff8; background: #0007; color: #fff; }
   [hidden] { display: none !important; }
-  #mudo, #sair { position: fixed; bottom: 10px; z-index: 4; background: #000b; font-size: 13px; padding: 7px 12px; white-space: nowrap; }
-  #sair { right: calc(50% + 4px); }
-  #mudo { left: calc(50% + 4px); }
-  #mudo[hidden] + #sair { right: auto; left: 50%; transform: translateX(-50%); }
+  #barra { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; gap: 8px; }
+  #barra button { background: #000b; font-size: 13px; padding: 7px 12px; white-space: nowrap; }
   #upou { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 26px; font-weight: 800; z-index: 3; pointer-events: none; text-shadow: 0 2px 8px #000; opacity: 0; }
   #upou b { display: block; font-size: 110px; }
   #upou.anima { animation: upou 1.4s ease-out; }
@@ -134,7 +144,8 @@
     button.primario { margin-top: 8px; padding: 7px; font-size: 14px; box-shadow: none; }
     .cartao { padding: 10px 12px; }
     .cartao h3 { margin-bottom: 6px; }
-    #mudo, #sair { bottom: 4px; font-size: 11px; padding: 5px 9px; }
+    #barra { bottom: 4px; }
+    #barra button { font-size: 11px; padding: 5px 9px; }
   }
 </style>
 </head>
@@ -144,10 +155,11 @@
 
 <div class="painel" id="menu">
   <h1>Jogos de Integração</h1>
-  <p class="sub">Escolha um jogo, crie a sala e passe o código para a equipe.</p>
+  <p class="sub" id="sub">Escolha um jogo, crie a sala e passe o código para a equipe.</p>
   <label class="campo">Seu nome<input id="nome" placeholder="Como o time te chama" maxlength="14"></label>
   <div class="jogos">
     <button class="jogo" data-criar="tinta"><canvas id="arteTinta" width="480" height="240"></canvas><span><b>Guerra de Tinta</b><small>Paintball todos contra todos, com poderes e armadilhas</small><em>Criar sala →</em></span></button>
+    <button class="jogo" data-criar="queimada"><canvas id="arteQueimada" width="480" height="240"></canvas><span><b>Bola Queimada</b><small>Time Azul contra Time Vermelho, com várias bolas</small><em>Criar sala →</em></span></button>
     <button class="jogo" data-criar="corrida"><canvas id="arteCorrida" width="480" height="240"></canvas><span><b>Morro Acima</b><small>Corrida em morros com giros e upgrades</small><em>Criar sala →</em></span></button>
   </div>
   <div class="entrar"><input id="codigo" placeholder="CÓDIGO" maxlength="4" autocomplete="off"><button id="entrar">Entrar na sala</button></div>
@@ -159,16 +171,19 @@
     <div><small>Sala de espera</small><h2 id="titulo"></h2></div>
     <button class="codigo" id="cod" data-dica="CLIQUE PARA COPIAR"></button>
   </div>
+  <div class="convite" id="convite"><input id="link" readonly aria-label="Link da sala"><button id="copiarLink">🔗 Copiar link</button></div>
   <div class="colunas">
     <section class="cartao">
       <h3 id="conta">Jogadores</h3>
       <ul id="lista"></ul>
       <div id="veiculos" class="escolhas"></div>
+      <div id="times"><button data-time="0" style="--cor:#2f6fed">Time Azul</button><button data-time="1" style="--cor:#e0393e">Time Vermelho</button><button id="sortear">🎲 Sortear times</button></div>
     </section>
     <section class="cartao">
       <h3>Configuração</h3>
       <div id="estilo">
-        <label class="campo">Som do disparo<select id="somTiro"></select></label>
+        <label class="campo" id="campoMira">Mira com o mouse<select id="modoMira"><option value="clique">apontar e clicar</option><option value="estilingue">estilingue: puxar para trás e soltar</option></select></label>
+        <label class="campo" id="campoSom">Som do disparo<select id="somTiro"></select></label>
         <label class="campo">Grito ao acertar<select id="grito"></select></label>
       </div>
       <div id="opcoes">
@@ -176,6 +191,11 @@
           <label class="campo">Duração<select id="minutos"><option value="2">2 minutos</option><option value="3" selected>3 minutos</option><option value="5">5 minutos</option></select></label>
           <label class="chave">Poderes especiais no mapa<input type="checkbox" id="poderes" checked></label>
           <label class="chave">Armadilhas no cenário<input type="checkbox" id="armadilhas" checked></label>
+        </div>
+        <div id="opQueimada">
+          <label class="campo">Tempo de cada rodada<select id="rodada"><option value="60">1 minuto</option><option value="120" selected>2 minutos</option><option value="180">3 minutos</option></select></label>
+          <label class="campo">Bolas em jogo<select id="bolas"><option value="0">automático (conforme a turma)</option><option value="-1">uma por jogador</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="8">8</option></select></label>
+          <label class="chave">Poderes especiais na quadra<input type="checkbox" id="poderesQ" checked></label>
         </div>
         <div id="opCorrida">
           <label class="campo">Veículo<select id="fixo"><option value="">Cada um escolhe o seu</option></select></label>
@@ -212,8 +232,12 @@
 </div>
 
 <div id="upou"></div>
-<button id="mudo" hidden></button>
-<button id="sair" hidden>⌂ Voltar ao menu</button>
+<button class="pedal" id="agarra">🤲<br>AGARRAR</button>
+<div id="barra">
+  <button id="sair" hidden>⌂ Voltar ao menu</button>
+  <button id="mudo" hidden></button>
+  <button id="cheia" hidden>⛶ Tela cheia</button>
+</div>
 <button class="pedal" id="freio" style="left:20px">FREIO<span class="teclas"><br>← A</span></button>
 <button class="pedal" id="gas" style="right:20px">ACELERA<span class="teclas"><br>→ D</span></button>
 
@@ -235,7 +259,7 @@ const telaCheia = async () => {
   try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {}
 };
 
-let ws, eu = 0, sala = null, arena, paredes, fases = [];
+let rede = '', ws, eu = 0, sala = null, arena, paredes, fases = [];
 const jogos = {}; // preenchido por paintball.js e corrida.js
 const enviar = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 const mostrar = (...ids) => ['menu', 'lobby', 'resultado'].forEach(i => $(i).hidden = !ids.includes(i));
@@ -267,8 +291,8 @@ document.querySelectorAll('[data-criar]').forEach(b => b.onclick = () => { telaC
 $('entrar').onclick = () => { telaCheia(); conectar({ t: 'entrar', codigo: $('codigo').value }); };
 
 function receber(m) {
-  if (m.t === 'erro') $('erro').textContent = m.msg;
-  else if (m.t === 'oi') { eu = m.id; arena = m.arena; paredes = m.paredes; }
+  if (m.t === 'erro') { $('erro').textContent = m.msg; $('menu').classList.remove('convidado'); } // link velho: volta o menu inteiro
+  else if (m.t === 'oi') { eu = m.id; arena = m.arena; paredes = m.paredes; rede = m.rede; }
   else if (m.t === 'sala') atualizarSala(m);
   else if (sala) jogos[sala.jogo].receber(m);
 }
@@ -278,12 +302,15 @@ function atualizarSala(s) {
   $('sair').hidden = false;
   sala = s;
   const dono = s.dono === eu, corrida = s.jogo === 'corrida';
-  $('titulo').textContent = corrida ? 'Morro Acima' : 'Guerra de Tinta';
+  const queimada = s.jogo === 'queimada';
+  $('titulo').textContent = { corrida: 'Morro Acima', queimada: 'Bola Queimada', tinta: 'Guerra de Tinta' }[s.jogo];
   $('cod').textContent = s.codigo;
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname); // esse endereço só funciona neste computador
+  $('link').value = `${local && rede ? rede : location.origin}/?sala=${s.codigo}`;
   $('lista').replaceChildren();
   $('conta').textContent = `Jogadores · ${s.jogadores.length}`;
   s.jogadores.forEach(j => {
-    const li = item($('lista'), '', j.cor);
+    const li = item($('lista'), '', queimada ? ['#2f6fed', '#e0393e'][j.time] : j.cor);
     const parte = (classe, texto) => { const e = document.createElement('span'); e.className = classe; e.textContent = texto; li.append(e); };
     parte('avatar', Array.from(j.nome.replace('🤖 ', ''))[0].toUpperCase());
     parte('nome', j.nome);
@@ -294,27 +321,58 @@ function atualizarSala(s) {
   $('comecar').hidden = !dono;
   $('opcoes').hidden = !dono;
   $('aguarde').hidden = dono;
-  $('opTinta').hidden = corrida;
+  $('opTinta').hidden = s.jogo !== 'tinta';
+  $('opQueimada').hidden = !queimada;
+  $('times').hidden = !queimada;
+  $('sortear').hidden = !dono;
+  $('campoSom').hidden = queimada;
+  const meuTime = s.jogadores.find(j => j.id === eu)?.time;
+  document.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('sel', +b.dataset.time === meuTime));
   $('opCorrida').hidden = !corrida;
   $('veiculos').hidden = !corrida;
   $('estilo').hidden = corrida;
   if (!corrida && !anterior) enviarEstilo();
-  $('ajuda').textContent = celular
+  $('ajuda').textContent = queimada
+    ? (celular ? 'Polegar esquerdo anda. Arraste o direito para mirar e solte para arremessar. AGARRAR na hora certa pega a bola.' : 'Mover: WASD. Mirar: mouse. Segure o clique até a barra ficar vermelha (arremesso forte, não dá para agarrar) e solte. Espaço agarra.')
+    : celular
     ? (corrida ? 'Toque em ACELERA e FREIO. No ar, acelerar levanta a frente e frear abaixa.' : 'Polegar esquerdo anda. Polegar direito mira e atira (arraste). 3 tintas eliminam.')
     : corrida
     ? 'Teclado: → ↑ D W aceleram; ← ↓ A S freiam. No ar, acelerar levanta a frente e frear abaixa. Giro completo +2 pontos, salto alto +1 (só se pousar bem). Sem gasolina, você espera o frentista.'
     : 'Mover: WASD. Mirar: mouse. Atirar: clique. 3 tintas eliminam.';
   if ((!anterior && s.estado !== 'jogando') || (s.estado === 'lobby' && anterior !== 'lobby')) mostrar('lobby');
-  if (s.estado === 'jogando') { mostrar(); jogos.tinta.iniciar(); }
+  if (s.estado === 'jogando') { mostrar(); jogos[s.jogo].iniciar(); }
   if (corrida) jogos.corrida.sala();
 }
 
 $('voltar').onclick = () => mostrar('lobby');
+document.querySelectorAll('[data-time]').forEach(b => b.onclick = () => enviar({ t: 'time', v: +b.dataset.time }));
+$('sortear').onclick = () => enviar({ t: 'sortear' });
 $('cod').onclick = async () => {
   try { await navigator.clipboard.writeText(sala.codigo); $('cod').setAttribute('data-dica', 'COPIADO!'); }
   catch { $('cod').setAttribute('data-dica', 'PASSE ESTE CÓDIGO'); } // sem https o navegador não deixa copiar
   setTimeout(() => $('cod').setAttribute('data-dica', 'CLIQUE PARA COPIAR'), 1800);
 };
+
+// compartilhar o link da sala: menu de compartilhar no celular, copiar no computador
+$('copiarLink').onclick = async () => {
+  const url = $('link').value, avisar = t => { $('copiarLink').textContent = t; setTimeout(rotuloLink, 2000); };
+  if (celular && navigator.share) return navigator.share({ title: 'Jogos de Integração', text: `Entre na minha sala ${sala.codigo}`, url }).catch(() => {});
+  try { await navigator.clipboard.writeText(url); }
+  catch { $('link').select(); if (!document.execCommand('copy')) return avisar('Copie o link ao lado'); } // sem https
+  avisar('✔ Link copiado');
+};
+const rotuloLink = () => { $('copiarLink').textContent = celular && navigator.share ? '📤 Compartilhar' : '🔗 Copiar link'; };
+rotuloLink();
+
+// quem abre o link só precisa digitar o nome
+const convite = new URLSearchParams(location.search || '').get('sala');
+if (convite) {
+  $('codigo').value = convite.toUpperCase().slice(0, 4);
+  $('menu').classList.add('convidado');
+  $('sub').textContent = `Você foi convidado para a sala ${$('codigo').value}. Digite seu nome e entre.`;
+  $('entrar').className = 'primario';
+}
+$('nome').onkeydown = $('codigo').onkeydown = e => { if (e.key === 'Enter' && $('codigo').value) $('entrar').click(); };
 
 // capas dos jogos, com os próprios desenhos do jogo
 (() => {
@@ -328,6 +386,16 @@ $('cod').onclick = async () => {
   }
   for (const [x, y] of [[215, 118], [260, 108], [305, 100]]) { t.fillStyle = '#e6194b'; t.beginPath(); t.arc(x, y, 7, 0, 7); t.fill(); }
 
+  const q = $('arteQueimada').getContext('2d');
+  q.fillStyle = '#c98a4b'; q.fillRect(0, 0, 480, 240);
+  q.fillStyle = '#2f6fed33'; q.fillRect(0, 0, 240, 240);
+  q.fillStyle = '#e0393e33'; q.fillRect(240, 0, 240, 240);
+  q.fillStyle = '#fff'; q.fillRect(237, 0, 6, 240);
+  for (const [x, y, ang, cor] of [[110, 130, -0.15, '#2f6fed'], [380, 115, 3.3, '#e0393e']]) {
+    q.save(); q.translate(x, y); q.scale(2.4, 2.4); A.jogador(q, { x: 0, y: 0, ang, cor, andando: false, tempo: 0, queimada: true }); q.restore();
+  }
+  for (const [x, y, r] of [[215, 105, 17], [180, 116, 9], [160, 121, 6], [300, 190, 15]]) { q.fillStyle = r > 10 ? '#ffd60a' : '#ffd60a88'; q.beginPath(); q.arc(x, y, r, 0, 7); q.fill(); }
+
   const ceu = c.createLinearGradient(0, 0, 0, 240);
   ceu.addColorStop(0, '#5bb8f5'); ceu.addColorStop(1, '#cdeeff');
   c.fillStyle = ceu; c.fillRect(0, 0, 480, 240);
@@ -337,10 +405,45 @@ $('cod').onclick = async () => {
   c.restore();
 })();
 
+// tela cheia (o iPhone não permite, então lá o botão nem aparece)
+$('cheia').hidden = !document.fullscreenEnabled;
+$('cheia').onclick = async e => {
+  e.currentTarget.blur(); // senão a barra de espaço clicaria de novo
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else { await document.documentElement.requestFullscreen(); if (celular) await screen.orientation.lock('landscape'); }
+  } catch {}
+};
+document.addEventListener?.('fullscreenchange', () => { $('cheia').textContent = document.fullscreenElement ? '⛶ Sair da tela cheia' : '⛶ Tela cheia'; });
+
 // som ligado ou desligado, nos dois jogos
 const rotuloSom = () => { $('mudo').textContent = S.mudo?.() ? '🔇 Som desligado' : '🔊 Som ligado'; };
 $('mudo').onclick = e => { S.alternar?.(); rotuloSom(); e.currentTarget?.blur?.(); };
 rotuloSom();
+
+// mira de estilingue: clica, puxa para trás e solta. Quanto mais puxa, mais forte.
+const estilingue = {
+  de: null, em: null,
+  ligado: () => $('modoMira').value === 'estilingue',
+  comecar(e) { this.de = this.em = [e.clientX, e.clientY]; },
+  ler() {
+    if (!this.de) return null;
+    const dx = this.de[0] - this.em[0], dy = this.de[1] - this.em[1], d = Math.hypot(dx, dy);
+    return { ang: Math.atan2(dy, dx), forca: d < 15 ? 0 : Math.min(1, d / 140) }; // puxou quase nada: cancela
+  },
+  soltar() { const r = this.ler(); this.de = null; return r; },
+  desenhar() { // o elástico, em coordenadas da tela
+    if (!this.de) return;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(...this.de, 8, 0, 7); ctx.moveTo(...this.de); ctx.lineTo(...this.em); ctx.stroke();
+    ctx.fillStyle = '#ffd60a'; ctx.beginPath(); ctx.arc(...this.em, 9, 0, 7); ctx.fill();
+  },
+};
+addEventListener('mousemove', e => { if (estilingue.de) estilingue.em = [e.clientX, e.clientY]; });
+addEventListener('blur', () => { estilingue.de = null; });
+$('campoMira').hidden = celular; // no celular o analógico já faz esse papel
+try { $('modoMira').value = localStorage.getItem('mira') === 'estilingue' ? 'estilingue' : 'clique'; } catch {}
+$('modoMira').onchange = () => { try { localStorage.setItem('mira', $('modoMira').value); } catch {} };
 
 // escolhas de som da Guerra de Tinta (ficam salvas no navegador)
 const enviarEstilo = () => enviar({ t: 'estilo', som: $('somTiro').value, frase: $('grito').value });
@@ -373,10 +476,10 @@ $('sair').onclick = () => {
   }
   try { sessionStorage.setItem('nome', $('nome').value); } catch {}
   sala = null; // evita o aviso de conexão perdida
-  location.reload();
+  location.href = location.pathname; // sem o ?sala= do convite
 };
 try { $('nome').value = sessionStorage.getItem('nome') || ''; } catch {}
-$('comecar').onclick = () => enviar({ t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
+$('comecar').onclick = () => enviar(sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
 
 const desenharFases = () => {
   $('fases').replaceChildren();
@@ -393,5 +496,6 @@ desenharFases();
 </script>
 <script src="paintball.js"></script>
 <script src="corrida.js"></script>
+<script src="queimada.js"></script>
 </body>
 </html>

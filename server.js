@@ -6,10 +6,11 @@ const { WebSocketServer } = require('ws');
 const F = require('./public/fisica.js');
 const A = require('./public/arena.js');
 const BOTS = require('./bots.js');
+const Q = require('./queimada.js');
 
 const PORT = process.env.PORT || 3000;
 const OFICINA_S = Number(process.env.OFICINA_S) || 30; // tempo para upgrade entre fases
-const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js' };
+const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js' };
 
 const server = http.createServer((req, res) => {
   const nome = ARQUIVOS[req.url.split('?')[0]];
@@ -23,7 +24,7 @@ const CORES = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4',
 const salas = new Map();
 const enviar = (p, msg) => { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); };
 const todos = (sala, msg) => sala.jogadores.forEach(p => enviar(p, msg));
-const publico = p => ({ bot: !!p.nivel, id: p.id, nome: p.nome, cor: p.cor, veiculo: p.veiculo, pontos: p.pontos, up: p.up, creditos: p.creditos, pronto: !!p.pronto });
+const publico = p => ({ bot: !!p.nivel, id: p.id, nome: p.nome, cor: p.cor, veiculo: p.veiculo, time: p.time, pontos: p.pontos, up: p.up, creditos: p.creditos, pronto: !!p.pronto });
 const lobby = sala => todos(sala, {
   t: 'sala', codigo: sala.codigo, jogo: sala.jogo, fixo: sala.fixo, estado: sala.estado, dono: sala.dono,
   jogadores: [...sala.jogadores.values()].map(publico),
@@ -283,6 +284,13 @@ function montarBots(sala, quantos, nivel) {
   }
 }
 
+// endereço na rede local, para o convite funcionar mesmo se o dono abriu por "localhost"
+function enderecoRede() {
+  const ips = Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal).map(i => i.address);
+  const ip = ips.find(i => i.startsWith('192.168.')) || ips.find(i => i.startsWith('10.')) || ips[0];
+  return ip ? `http://${ip}:${PORT}` : '';
+}
+
 // ---------- conexões ----------
 function comecar(sala, m) {
   montarBots(sala, m.bots, m.nivel);
@@ -297,6 +305,10 @@ function comecar(sala, m) {
     sala.espera = m.poderes || m.armadilhas ? 12 : 3; // tempo maior para ler a explicação
     sala.jogadores.forEach(p => nascer(sala, p));
     espalhar(sala, sala.extras.poderes, sala.extras.armadilhas);
+    lobby(sala);
+  } else if (sala.jogo === 'queimada') {
+    if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel); // sozinho não tem jogo
+    Q.comecar(sala, m);
     lobby(sala);
   } else {
     const mapas = Array.isArray(m.mapas) ? m.mapas.filter(k => Object.hasOwn(F.MAPAS, k)).slice(0, 12) : [];
@@ -330,7 +342,7 @@ wss.on('connection', ws => {
         let codigo;
         do codigo = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
         while (salas.has(codigo));
-        s = { codigo, jogo: m.jogo === 'corrida' ? 'corrida' : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
+        s = { codigo, jogo: ['corrida', 'queimada'].includes(m.jogo) ? m.jogo : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
         salas.set(codigo, s);
       } else {
         s = salas.get(String(m.codigo || '').toUpperCase());
@@ -340,8 +352,10 @@ wss.on('connection', ws => {
       sala = s;
       p.nome = String(m.nome || '').trim().slice(0, 14) || 'Jogador ' + p.id;
       p.cor = corLivre(sala);
+      p.time = Q.menorTime(sala);
       sala.jogadores.set(p.id, p);
-      enviar(p, { t: 'oi', id: p.id, arena: ARENA, paredes: PAREDES });
+      enviar(p, { t: 'oi', id: p.id, arena: sala.jogo === 'queimada' ? Q.QUADRA : ARENA, paredes: PAREDES, rede: enderecoRede() });
+      if (sala.jogo === 'queimada' && sala.estado === 'jogando') Q.entrar(sala, p);
       if (sala.jogo === 'tinta' && sala.estado === 'jogando') nascer(sala, p);
       lobby(sala);
       if (sala.estado === 'correndo') enviar(p, msgFase(sala));
@@ -351,11 +365,17 @@ wss.on('connection', ws => {
     const dono = sala.dono === p.id;
     if (m.t === 'comecar' && dono && (sala.estado === 'lobby' || sala.estado === 'fim')) comecar(sala, m);
     else if (m.t === 'input' && sala.estado === 'jogando') {
-      p.input = { w: !!m.w, a: !!m.a, s: !!m.s, d: !!m.d, tiro: !!m.tiro, ang: Number.isFinite(m.ang) ? m.ang : 0 };
+      p.input = { w: !!m.w, a: !!m.a, s: !!m.s, d: !!m.d, tiro: !!m.tiro, pega: !!m.pega, forca: Number.isFinite(m.forca) ? Math.max(0, Math.min(1, m.forca)) : null, ang: Number.isFinite(m.ang) ? m.ang : 0 };
     } else if (m.t === 'estilo') {
       const nome = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v); // o cliente ignora nomes que não conhece
       if (nome(m.som)) p.som = m.som;
       if (nome(m.frase)) p.frase = m.frase;
+    } else if (sala.jogo === 'queimada' && sala.estado !== 'jogando') {
+      if (m.t === 'time' && (m.v === 0 || m.v === 1)) { p.time = m.v; lobby(sala); }
+      else if (m.t === 'sortear' && dono) {
+        [...sala.jogadores.values()].filter(o => !o.nivel).map(o => [Math.random(), o]).sort((a, b) => a[0] - b[0]).forEach(([, o], i) => { o.time = i % 2; });
+        lobby(sala);
+      }
     } else if (sala.jogo === 'corrida') {
       if (m.t === 'pos' && sala.estado === 'correndo' && [m.x, m.y, m.a].every(Number.isFinite)) {
         sala.jogadores.forEach(o => { if (o !== p) enviar(o, { t: 'pos', id: p.id, x: m.x, y: m.y, a: m.a, f: !!m.f }); });
@@ -406,7 +426,10 @@ if (require.main === module) setInterval(() => {
   antes = agora;
   salas.forEach(sala => {
     if (sala.jogo === 'tinta' && sala.estado === 'jogando') tickTinta(sala, dt);
-    else { correrBots(sala, dt); checarFase(sala); }
+    else if (sala.jogo === 'queimada' && sala.estado === 'jogando') {
+      Q.tick(sala, dt, msg => todos(sala, msg));
+      if (sala.estado === 'fim') lobby(sala);
+    } else { correrBots(sala, dt); checarFase(sala); }
   });
 }, 1000 / 30);
 

@@ -104,7 +104,7 @@
   }
 
   // jogador visto de cima, apontando para ang
-  function jogador(c, { x, y, ang, cor, andando, tempo }) {
+  function jogador(c, { x, y, ang, cor, andando, tempo, queimada }) {
     const passo = andando ? Math.sin(tempo * 14) * 8 : 0;
     oval(c, x + 7, y + 9, 19, 17, '#0005'); // sombra
     c.save();
@@ -112,6 +112,14 @@
     c.rotate(ang);
     oval(c, passo, -10, 9, 6, '#2d2a22', 2); // botas
     oval(c, -passo, 10, 9, 6, '#2d2a22', 2);
+    if (queimada) { // camiseta do time, braços e cabelo
+      for (const d of [-1, 1]) { risco(c, 0, d * 15, 14, d * 10, '#e8b48a', 7); bola(c, 16, d * 9, 4.5, '#e8b48a', 1.5); }
+      oval(c, -2, 0, 12, 19, cor, 2.5);
+      bola(c, 1, 0, 10.5, '#e8b48a', 2);
+      c.beginPath(); c.arc(1, 0, 10.5, Math.PI * 0.55, Math.PI * 1.45); c.fillStyle = '#4a2c17'; c.fill();
+      risco(c, 2, -10, 2, 10, cor, 3.5); // faixa na testa
+      return c.restore();
+    }
     oval(c, -2, 0, 12, 19, '#4b5335', 2.5); // farda nos ombros
     caixaR(c, -11, -13, 18, 26, 7, cor, 2); // colete do time
     oval(c, -15, 0, 6, 11, '#8b929e', 2); // cilindro de ar

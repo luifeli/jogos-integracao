@@ -2,7 +2,7 @@
 (() => {
   const teclas = { w: false, a: false, s: false, d: false, tiro: false };
   const mouse = { x: 0, y: 0 };
-  let estado = null, manchas = [], abates = [], ativo = false, ang = 0, timer = null, grito = null, posicoes = {}, ursos = {}, avisoItem = null, contou = 0;
+  let estado = null, manchas = [], abates = [], ativo = false, ang = 0, timer = null, grito = null, posicoes = {}, ursos = {}, avisoItem = null, contou = 0, final = null;
   const chao = document.createElement('canvas'); // cenário pronto, copiado a cada quadro
 
   const MAPA_TECLA = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd' };
@@ -12,8 +12,13 @@
   // o celular também dispara eventos de mouse; depois do primeiro toque eles são ignorados
   let toque = false;
   addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
-  addEventListener('mousedown', e => { if (ativo && !toque && e.button === 0 && e.target === tela) teclas.tiro = true; });
-  addEventListener('mouseup', () => { if (!toque) teclas.tiro = false; });
+  addEventListener('mousedown', e => { if (ativo && !toque && e.button === 0 && e.target === tela) estilingue.ligado() ? estilingue.comecar(e) : (teclas.tiro = true); });
+  addEventListener('mouseup', e => {
+    if (toque) return;
+    teclas.tiro = false;
+    const puxada = ativo && e.button === 0 && estilingue.soltar();
+    if (puxada && puxada.forca) final = { ang: puxada.ang, vezes: 3 }; // um disparo ao soltar
+  });
 
   // dois analógicos na tela: metade esquerda anda, metade direita mira e atira
   const analogicos = {};
@@ -89,6 +94,9 @@
     const cx = meu.x - W / 2 / z, cy = meu.y - H / 2 / z;
     if (!toque) ang = Math.atan2(mouse.y / z + cy - meu.y, mouse.x / z + cx - meu.x);
 
+    const puxada = estilingue.ler() || final;
+    if (puxada) ang = puxada.ang;
+
     ctx.save();
     ctx.scale(z, z);
     ctx.translate(-cx, -cy);
@@ -96,6 +104,14 @@
     ctx.globalAlpha = 0.8;
     manchas.forEach(([x, y, cor]) => A.mancha(ctx, x, y, cor));
     ctx.globalAlpha = 1;
+    // linha de mira até a primeira parede
+    if (meu.vida > 0) {
+      const livre = (x, y) => x > 0 && y > 0 && x < arena.w && y < arena.h && !paredes.some(([px, py, w, h]) => x > px && x < px + w && y > py && y < py + h);
+      let d = 40;
+      while (d < 420 && livre(meu.x + Math.cos(ang) * (d + 10), meu.y + Math.sin(ang) * (d + 10))) d += 10;
+      ctx.setLineDash([6, 10]); ctx.strokeStyle = puxada ? '#ffd60a' : '#fff6'; ctx.lineWidth = puxada ? 4 : 2;
+      ctx.beginPath(); ctx.moveTo(meu.x + Math.cos(ang) * 40, meu.y + Math.sin(ang) * 40); ctx.lineTo(meu.x + Math.cos(ang) * d, meu.y + Math.sin(ang) * d); ctx.stroke(); ctx.setLineDash([]);
+    }
     const tempo = performance.now() / 1000;
     estado.itens.forEach(([x, y, tipo]) => A.PODERES[tipo] ? A.item(ctx, x, y, A.PODERES[tipo].icone, tempo) : A.armadilha(ctx, x, y, tipo, tempo));
     estado.tiros.forEach(([x, y, cor, r, fofo, idade]) => {
@@ -161,6 +177,7 @@
     });
     abates = abates.filter(a => a.ate > performance.now());
     abates.forEach((a, i) => ctx.fillText(a.texto, 12, 24 + i * 20));
+    estilingue.desenhar();
     if (celular) desenharAnalogicos(W, H);
     if (estado.espera > 0) explicar(W, H);
     if (meu.vida <= 0) {
@@ -173,6 +190,7 @@
     ativo = false;
     delete analogicos.mover; delete analogicos.mirar;
     Object.keys(teclas).forEach(k => teclas[k] = false);
+    estilingue.de = final = null;
     clearInterval(timer);
     tela.style.display = 'none';
     $('mudo').hidden = true;
@@ -188,7 +206,11 @@
       S.trilha?.(true);
       chao.width = arena.w; chao.height = arena.h;
       A.fundo(chao.getContext('2d'), arena, paredes);
-      timer = setInterval(() => enviar({ t: 'input', ...teclas, ang }), 1000 / 30);
+      timer = setInterval(() => {
+        const puxada = estilingue.ler();
+        enviar({ t: 'input', ...teclas, ang: puxada ? puxada.ang : final ? final.ang : ang, tiro: teclas.tiro || !!final });
+        if (final && !--final.vezes) final = null;
+      }, 1000 / 30);
       desenhar();
     },
     receber(m) {

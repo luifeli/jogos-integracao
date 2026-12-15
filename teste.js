@@ -58,6 +58,12 @@ assert.notStrictEqual(h(1), h(2));
   assert.strictEqual(r.status, 0, 'bots falharam');
 }
 
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-queimada.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'queimada falhou');
+}
+
 const PORT = 3457;
 const srv = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT, OFICINA_S: 60 } });
 const cliente = () => new Promise(ok => {
@@ -123,6 +129,19 @@ srv.stdout.once('data', async () => {
         assert.strictEqual((await a.espera('fase')).mapa, 'neve'); // todos prontos: não espera o relógio
       }
       a.close(); b.close();
+    }
+    { // queimada: troca de time e partida com bots
+      const a = await cliente();
+      a.envia({ t: 'criar', jogo: 'queimada', nome: 'Ana' });
+      await a.espera('sala');
+      a.envia({ t: 'time', v: 1 });
+      assert.strictEqual((await a.espera('sala')).jogadores[0].time, 1);
+      a.envia({ t: 'comecar', bots: 3, nivel: 'facil' });
+      const e = await a.espera('estado');
+      assert.strictEqual(e.jogadores.length, 4);
+      assert.strictEqual(e.jogadores.filter(j => j.time === 0).length, 2);
+      assert.strictEqual(e.jogadores.find(j => j.nome === 'Ana').time, 1);
+      a.close();
     }
     console.log('OK');
   } catch (e) { console.error(e); process.exitCode = 1; }

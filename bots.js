@@ -51,6 +51,63 @@ function pensar(sala, p, dt, { naParede, temVisao, arena }) {
   Object.assign(p.input, { w: y < -0.38, s: y > 0.38, a: x < -0.38, d: x > 0.38 });
 }
 
+// ---------- Bola Queimada ----------
+const AGARRA = { facil: 0.05, medio: 0.15, dificil: 0.35 }; // chance de tentar agarrar em vez de desviar
+function queimada(sala, p, dt, quadra) {
+  const n = NIVEIS[p.nivel], c = p.cabeca ||= { segurando: 0, alvoForca: 0, visto: '', agarrar: false, destino: null, pausa: 0, desvio: 0 };
+  const dist = o => Math.hypot(o.x - p.x, o.y - p.y);
+  const perto = l => l.sort((a, b) => dist(a) - dist(b))[0];
+  const meio = quadra.w / 2;
+  const i = p.input;
+  i.pega = false;
+  let rumo = null;
+
+  // bola inimiga vindo na minha direção?
+  const vindo = p.fora ? null : sala.bolas.find(b => {
+    if (b.voo <= 0 || b.time === p.time) return false;
+    const v2 = b.vx * b.vx + b.vy * b.vy, t = ((p.x - b.x) * b.vx + (p.y - b.y) * b.vy) / v2;
+    return t > 0 && t < 0.5 - n.reacao * 0.45 && Math.hypot(b.x + b.vx * t - p.x, b.y + b.vy * t - p.y) < 45; // bot lento percebe a bola tarde
+  });
+
+  const minha = sala.bolas.find(b => b.dono === p.id);
+  if (vindo) { // decide uma vez por arremesso: agarra ou desvia
+    const chave = vindo.id + ':' + vindo.lance;
+    if (c.visto !== chave) { c.visto = chave; c.agarrar = !vindo.fogo && !vindo.forte && Math.random() < AGARRA[p.nivel]; c.sobe = Math.random() < 0.5 ? 1 : -1; }
+    if (c.agarrar) {
+      i.ang = Math.atan2(-vindo.vy, -vindo.vx);
+      i.pega = dist(vindo) < 140;
+    } else {
+      const lado = Math.sign(vindo.vx * (p.y - vindo.y) - vindo.vy * (p.x - vindo.x)) || c.sobe;
+      rumo = Math.atan2(vindo.vy, vindo.vx) + lado * Math.PI / 2;
+    }
+  } else if (minha) { // com a bola: mira em quem está na quadra adversária e arremessa
+    const alvo = perto([...sala.jogadores.values()].filter(o => o.time !== p.time && !o.fora));
+    c.segurando += dt;
+    if (!c.alvoForca) { c.alvoForca = 0.6 + Math.random() * 0.4; c.desvio = (Math.random() - 0.5) * 2 * n.erro; c.lado = Math.random() < 0.5 ? -1 : 1; }
+    if (alvo) {
+      i.ang = Math.atan2(alvo.y - p.y, alvo.x - p.x) + c.desvio;
+      if (!p.fora && dist(alvo) > 420) rumo = i.ang; // chega perto da linha
+    }
+    i.tiro = !!alvo && c.segurando > n.reacao && p.carga < c.alvoForca;
+  }
+  if (!minha) { c.segurando = 0; c.alvoForca = 0; i.tiro = false; }
+
+  if (!vindo && !minha) { // sem bola: busca a mais próxima que dá para alcançar
+    const [a, b] = p.fora ? (p.time ? [0, quadra.fundo] : [quadra.w - quadra.fundo, quadra.w]) : (p.time ? [meio, quadra.w - quadra.fundo] : [quadra.fundo, meio]);
+    const bola = perto(sala.bolas.filter(o => !o.dono && o.voo <= 0 && o.x > a - 20 && o.x < b + 20));
+    if (!bola && (!c.destino || (c.pausa -= dt) <= 0 || c.destino.x < a || c.destino.x > b)) {
+      c.destino = { x: a + 30 + Math.random() * (b - a - 60), y: 60 + Math.random() * (quadra.h - 120) };
+      c.pausa = 1 + Math.random() * 2;
+    }
+    const alvo = bola || c.destino;
+    if (dist(alvo) > 14) rumo = Math.atan2(alvo.y - p.y, alvo.x - p.x);
+    if (rumo !== null) i.ang = rumo;
+  }
+
+  const x = rumo === null ? 0 : Math.cos(rumo), y = rumo === null ? 0 : Math.sin(rumo);
+  Object.assign(i, { w: y < -0.38, s: y > 0.38, a: x < -0.38, d: x > 0.38 });
+}
+
 // ---------- Morro Acima: dirige o carro do bot ----------
 function largar(sala, p) {
   p.mapa = F.sortear(F.MAPAS[sala.mapas[sala.fase]], sala.semente);
@@ -92,4 +149,4 @@ const posicao = p => {
   return { t: 'pos', id: p.id, x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2), a: +Math.atan2(b.y - a.y, b.x - a.x).toFixed(2), f: p.piloto.posto > 0 };
 };
 
-module.exports = { NOMES, NIVEIS, pensar, largar, dirigir, posicao };
+module.exports = { NOMES, NIVEIS, pensar, queimada, largar, dirigir, posicao };

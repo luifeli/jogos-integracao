@@ -63,10 +63,13 @@ function trocar(texto, velho, novo) {
 let html = ler('index.html');
 html = trocar(html, '<title>Jogos de Integração</title>', `<title>Morro Acima (protótipo)</title>
 <meta name="claude:search" content="Protótipo de jogo 2D de corrida em morros para um jogador. Escolha veículo e fases, faça giros e saltos, e melhore o carro entre as fases. Jogável com teclado ou botões na tela.">`);
+html = trocar(html, 'id="convite"', 'id="convite" hidden');
 html = trocar(html, 'id="campoBots"', 'id="campoBots" hidden');
 html = trocar(html, '<h1>Jogos de Integração</h1>', '<h1>Morro Acima</h1>');
 html = trocar(html, 'Escolha um jogo, crie a sala e passe o código para a equipe.', 'Protótipo para um jogador.');
 html = trocar(html, 'data-criar="tinta"', 'data-criar="tinta" hidden');
+html = trocar(html, 'data-criar="queimada"', 'data-criar="queimada" hidden');
+html = trocar(html, '<script src="queimada.js"></script>\n', '');
 html = trocar(html, 'class="entrar"', 'class="entrar" hidden');
 html = trocar(html, 'id="cod" data-dica', 'id="cod" hidden data-dica');
 html = trocar(html, '<script src="fisica.js"></script>', `<script>${ler('fisica.js')}</script>\n<script>(${servidorLocal})();</script>`);
