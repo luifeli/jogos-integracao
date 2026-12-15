@@ -20,6 +20,7 @@
     const j = meuArco();
     if (!j) return null;
     const z = zoom(), [ox, oy] = origem();
+    window.centroJogador = [ox + j.x * z, oy + ARCO_Y * z]; // o controle mira a partir do arqueiro
     return { ang: Math.atan2(mouse.y - (oy + ARCO_Y * z), mouse.x - (ox + j.x * z)), forca: apertou ? Math.min(1, (performance.now() - apertou) / 800) : 0 };
   }
 
@@ -27,7 +28,7 @@
     if (!ativo || e.button !== 0) return;
     toque = e.pointerType === 'touch';
     mouse.x = e.clientX; mouse.y = e.clientY;
-    tela.setPointerCapture(e.pointerId);
+    try { tela.setPointerCapture(e.pointerId); } catch {} // o controle manda um ponteiro de mentira
     if (toque || estilingue.ligado()) estilingue.comecar(e); // no celular é sempre puxando, como um arco
     else apertou = performance.now();
   });

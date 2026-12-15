@@ -1,0 +1,346 @@
+// Cliente da Luta de Palitos: manda as teclas e desenha os bonecos de kung fu que o servidor calcula.
+(() => {
+  const NOMES = ['soco', 'chute', 'gancho', 'rasteira', 'socoAr', 'voadora', 'onda', 'dragao', 'giro', 'mortal', 'furia', 'flipSoco', 'flipChute']; // mesma ordem do servidor
+  const TITULO = { onda: 'ONDA DE CHI!', dragao: 'DRAGÃO SOBE!', giro: 'FURACÃO!', furia: 'FÚRIA DO MESTRE!', mortal: 'MORTAL!' };
+  const ARENA = { w: 1600, h: 700 }, CHAO = 600;
+  const BARRA = 62, K = 1; // tamanho do desenho do boneco
+  const TECLAS = { a: 'e', arrowleft: 'e', d: 'd', arrowright: 'd', w: 'c', arrowup: 'c', ' ': 'c', s: 'b', arrowdown: 'b', j: 'soco', z: 'soco', k: 'chute', x: 'chute', l: 'def', c: 'def', shift: 'def' };
+  let estado = null, ativo = false, antes = 0, tremor = 0, clarao = 0, ajuda = true;
+  let pops = [], faiscas = [], suaves = new Map();
+  const apertadas = new Set();
+  const fundo = document.createElement('canvas');
+
+  const zoom = () => Math.min(tela.width / ARENA.w, (tela.height - BARRA) / ARENA.h);
+  const origem = () => [(tela.width - ARENA.w * zoom()) / 2, tela.height - BARRA - ARENA.h * zoom()];
+
+  function tecla(e, v) {
+    const k = TECLAS[e.key.toLowerCase()];
+    if (!ativo || !k || e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    e.preventDefault();
+    if (!!v === apertadas.has(k)) return;
+    v ? apertadas.add(k) : apertadas.delete(k);
+    enviar({ t: 'tec', k, v: v ? 1 : 0 });
+  }
+  addEventListener('keydown', e => tecla(e, 1));
+  addEventListener('keyup', e => tecla(e, 0));
+  addEventListener('blur', () => { for (const k of apertadas) enviar({ t: 'tec', k, v: 0 }); apertadas.clear(); });
+
+  const tom = (cor, f) => '#' + [1, 3, 5].map(i => { const v = parseInt(cor.slice(i, i + 2), 16); return Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)).toString(16).padStart(2, '0'); }).join('');
+  const suave = (a, b, t) => a + (b - a) * t;
+
+  function escrever(c, texto, x, y, tam, cor = '#fff', max) {
+    c.font = `900 ${tam}px system-ui`; c.textAlign = 'center';
+    c.lineWidth = Math.max(3, tam / 6); c.strokeStyle = '#1a0a05'; c.lineJoin = 'round';
+    c.strokeText(texto, x, y, max); c.fillStyle = cor; c.fillText(texto, x, y, max);
+  }
+
+  // ---------- cenário: monastério ao entardecer ----------
+  function pintarFundo() {
+    const W = tela.width, H = tela.height, z = zoom(), [ox, oy] = origem();
+    fundo.width = W; fundo.height = H;
+    const c = fundo.getContext('2d');
+    const ceu = c.createLinearGradient(0, 0, 0, oy + CHAO * z);
+    ceu.addColorStop(0, '#120a2a'); ceu.addColorStop(.6, '#3a1a5c'); ceu.addColorStop(1, '#8a3a7a');
+    c.fillStyle = ceu; c.fillRect(0, 0, W, H);
+    c.save(); c.translate(ox, oy); c.scale(z, z);
+    // lua e prédios ao fundo
+    c.fillStyle = '#f2ecd0'; c.beginPath(); c.arc(1240, 150, 46, 0, 7); c.fill();
+    c.fillStyle = '#0b0614';
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let camada = 0; camada < 2; camada++) {
+      for (let x = -20; x < 1650;) {
+        const w = 90 + rnd() * 110, h = (camada ? 200 : 300) + rnd() * 220;
+        c.fillStyle = camada ? '#1a0f2e' : '#0e0820'; c.fillRect(x, CHAO - h, w, h);
+        for (let wy = CHAO - h + 20; wy < CHAO - 30; wy += 34) for (let wx = x + 12; wx < x + w - 16; wx += 26) {
+          if (rnd() < (camada ? .25 : .4)) { c.fillStyle = rnd() < .8 ? '#ffd27a' : '#7fe3ff'; c.globalAlpha = camada ? .5 : .85; c.fillRect(wx, wy, 12, 18); c.globalAlpha = 1; }
+        }
+        x += w + 6 + rnd() * 14;
+      }
+    }
+    // letreiros de néon
+    for (const [x, y, t, cor] of [[260, 250, 'KUNG FU', '#ff3c8e'], [1150, 330, 'DOJO 24h', '#3cf0ff'], [720, 210, 'BAR', '#ffe14d']]) {
+      c.font = '900 34px system-ui'; c.textAlign = 'center'; c.shadowColor = cor; c.shadowBlur = 22; c.fillStyle = cor; c.fillText(t, x, y); c.shadowBlur = 0;
+    }
+    // asfalto e calçada
+    const chao = c.createLinearGradient(0, CHAO, 0, 700);
+    chao.addColorStop(0, '#3b3b46'); chao.addColorStop(1, '#17171c');
+    c.fillStyle = chao; c.fillRect(-100, CHAO, 1800, 200);
+    c.fillStyle = '#7a7a86'; c.fillRect(-100, CHAO - 4, 1800, 10); // meio-fio
+    c.fillStyle = '#e8d04a99'; for (let x = 0; x < 1600; x += 160) c.fillRect(x, CHAO + 60, 80, 8); // faixa
+    c.fillStyle = '#ffffff10'; c.beginPath(); c.ellipse(500, CHAO + 40, 130, 14, 0, 0, 7); c.ellipse(1250, CHAO + 70, 90, 10, 0, 0, 7); c.fill(); // poças
+    // lixeira e postes com luz
+    c.fillStyle = '#2f4a3a'; c.fillRect(1380, CHAO - 70, 80, 70); c.fillStyle = '#243a2d'; c.fillRect(1374, CHAO - 80, 92, 14);
+    for (const x of [120, 840]) {
+      c.fillStyle = '#26222f'; c.fillRect(x - 4, 330, 8, 270); c.fillRect(x - 4, 330, 50, 8);
+      const l = c.createRadialGradient(x + 46, 346, 4, x + 46, 346, 190); l.addColorStop(0, '#ffe9a866'); l.addColorStop(1, '#ffe9a800');
+      c.fillStyle = l; c.fillRect(x - 150, 200, 400, 400);
+      c.fillStyle = '#ffe9a8'; c.fillRect(x + 36, 338, 20, 8);
+    }
+    c.restore();
+  }
+
+  // ---------- o boneco ----------
+  // perna ou braço de dois ossos: o "joelho/cotovelo" fica de lado, para onde a articulação dobra
+  function membro(c, s, e, a, b, dobra) {
+    const dx = e[0] - s[0], dy = e[1] - s[1], len = Math.hypot(dx, dy) || 1, d = Math.min(len, a + b - 0.5);
+    const ux = dx / len, uy = dy / len;
+    const p = (d * d + a * a - b * b) / (2 * d), h = Math.sqrt(Math.max(0, a * a - p * p));
+    const mx = s[0] + ux * p - uy * h * dobra, my = s[1] + uy * p + ux * h * dobra;
+    c.beginPath(); c.moveTo(...s); c.lineTo(mx, my); c.lineTo(s[0] + ux * d, s[1] + uy * d); c.stroke();
+  }
+
+  const suaveE = t => Math.sin(Math.min(1, Math.max(0, t)) * Math.PI); // sobe e volta
+  // pose em estilo kung fu: base larga e baixa, tronco ereto, palma aberta à frente e a outra mão recolhida
+  // mf/mt = mão da frente/de trás (x a partir do ombro, y a partir do quadril); pf/pt = pés a partir do quadril
+  // deitado: corpo estendido, braços soltos. A queda mistura a pose de pé com esta, aos poucos
+  const DEITADO = { quadril: 20, inclina: 0, rot: 0, aura: 0, mf: [30, -26], mt: [-26, -30], pf: [26, 52], pt: [-18, 58] };
+  const misturar = (a, b, t) => ({ ...a, quadril: suave(a.quadril, b.quadril, t), inclina: suave(a.inclina, b.inclina, t), ...Object.fromEntries(['mf', 'mt', 'pf', 'pt'].map(k => [k, [suave(a[k][0], b[k][0], t), suave(a[k][1], b[k][1], t)]])) });
+  const pose = (L, tempo) => { const p = poseBase(L, tempo); return L.lie > .01 ? misturar(p, DEITADO, L.lie) : p; };
+  function poseBase(L, tempo) {
+    const nome = NOMES[L.m], pr = L.pr, e = suaveE(pr * 1.15), girando = L.fd ? L.fd * L.fp * Math.PI * 2 : 0;
+    const respira = Math.sin(tempo * 4);
+    const base = { quadril: 58 + respira * 1.5, rot: 0, inclina: 0, mf: [40, -48 + respira * 3], mt: [12, -32], pf: [30, 58], pt: [-30, 58], aura: 0, grua: 0 };
+    if (L.m < 0) {
+      if (L.dh) return { ...base, inclina: L.dh === L.f ? 24 : -16, rot: L.dh === L.f ? .25 : -.2, mf: [-6, -30], mt: [-18, -34], pf: [44, 50], pt: [-40, 56] };
+      if (L.e === 1) return { ...base, inclina: -20, mf: [6, -72], mt: [-10, -66], pf: [28, 54], pt: [-30, 54] };
+      if (L.fd) return { ...base, quadril: 40, rot: girando, mf: [8, -24], mt: [-4, -22], pf: [16, 14], pt: [-4, 20] }; // mortal: encolhido, rodando
+      if (L.df) return { ...base, quadril: 54, mf: [18, -60], mt: [6, -60], pf: [20, 26], pt: [-4, 54], grua: 1 }; // postura da garça: joelho no alto, braços em X
+      if (L.ag) return { ...base, quadril: 32, inclina: 8, mf: [34, -26], mt: [14, -26], pf: [34, 32], pt: [-30, 32] };
+      if (L.y < CHAO - 4) return { ...base, quadril: 56, pf: [22, 34], pt: [-14, 42], mf: [24, -62], mt: [8, -66] };
+      const b = Math.sin(tempo * 14) * (L.andando ? 26 : 0);
+      return { ...base, quadril: L.andando ? 54 : base.quadril, pf: [30 + b, 58 - (L.andando ? Math.max(0, -Math.cos(tempo * 14)) * 12 : 0)], pt: [-30 - b, 58 - (L.andando ? Math.max(0, Math.cos(tempo * 14)) * 12 : 0)] };
+    }
+    switch (nome) {
+      case 'soco': return { ...base, quadril: 46, inclina: 10 * e, mf: [26 + 70 * e, -48], mt: [-10, -30], pf: [38, 46], pt: [-34, 46] };            // palma reta
+      case 'chute': return { ...base, inclina: -14 * e, mf: [22, -64], mt: [-20, -56], pf: [10 + 92 * e, 52 - 88 * e], pt: [-6, 52] };            // chute alto
+      case 'gancho': return { ...base, quadril: 44, inclina: 6, mf: [22 + 8 * e, -48 - 84 * e], mt: [-8, -34], pf: [32, 44], pt: [-28, 44] };    // palma ascendente
+      case 'rasteira': return { ...base, quadril: 26, inclina: 14, mf: [30, -22], mt: [-6, -30], pf: [10 + 98 * e, 26], pt: [-22, 26] };         // varredura
+      case 'socoAr': return { ...base, quadril: 56, mf: [26 + 70 * e, -46], mt: [-10, -38], pf: [22, 34], pt: [-14, 42] };
+      case 'voadora': return { ...base, inclina: 14, rot: .35, mf: [-30, -50], mt: [-6, -34], pf: [20 + 86 * e, 36 + 10 * e], pt: [-10, 50] };   // voadora lateral
+      case 'onda': return { ...base, quadril: 40, inclina: 4 * e, mf: [22 + 48 * e, -44], mt: [18 + 48 * e, -40], pf: [36, 40], pt: [-36, 40], aura: e }; // base de cavalo, mãos juntas
+      case 'dragao': return { ...base, quadril: 50, mf: [22, -62 - 84 * Math.min(1, pr * 3)], mt: [-4, -40], pf: [14, 26], pt: [-6, 50], aura: 1 };
+      case 'giro': return { ...base, rot: pr * Math.PI * 4, mf: [30, -40], mt: [-30, -40], pf: [82, 8], pt: [-62, 14], aura: 1 };                  // chute tornado
+      case 'mortal': return { ...base, quadril: 40, rot: -pr * Math.PI * 2, mf: [14, -24], mt: [4, -24], pf: [52 * e + 12, 24 - 20 * e], pt: [-8, 36] };
+      case 'furia': { const s = Math.sin(pr * 90) > 0; return { ...base, quadril: 42, inclina: 6, mf: [s ? 92 : 30, -46], mt: [s ? 30 : 92, -42], pf: [36, 42], pt: [-36, 42], aura: 1 }; }
+      case 'flipSoco': return { ...base, quadril: 44, rot: girando, mf: [30 + 56 * e, -44], mt: [-30, -40], pf: [14, 28], pt: [-14, 38] };         // gira e soca
+      case 'flipChute': return { ...base, quadril: 44, rot: girando, mf: [22, -60], mt: [-22, -56], pf: [84, -2], pt: [-16, 34] };                 // gira e chuta
+    }
+    return base;
+  }
+
+  function boneco(c, L, tempo, euSou) {
+    const P = pose(L, tempo), cor = L.cor, morto = L.e === 3;
+    const q = P.quadril;
+    c.save();
+    c.translate(L.x, L.y - q * K);
+    c.scale(L.f * K, K);
+    if (P.rot || L.rotS) c.rotate((P.rot || 0) + (L.rotS || 0));
+    const ombro = [P.inclina, -42], cabeca = [P.inclina * 1.6, -62];
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    if (P.aura) { c.fillStyle = `rgba(255,220,100,${.25 * P.aura})`; c.beginPath(); c.arc(0, -10, 70 + Math.sin(tempo * 30) * 4, 0, 7); c.fill(); }
+    const tracar = (largura, cor1) => {
+      c.strokeStyle = cor1; c.lineWidth = largura;
+      membro(c, [0, 0], P.pt, 36, 36, -1); membro(c, [0, 0], P.pf, 36, 36, -1);
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(...ombro); c.stroke();
+      membro(c, ombro, [ombro[0] + P.mt[0], ombro[1] + P.mt[1] + 42 + 0], 28, 28, 1);
+      membro(c, ombro, [ombro[0] + P.mf[0], ombro[1] + P.mf[1] + 42 + 0], 28, 28, 1);
+    };
+    tracar(12, '#1a0a05cc');
+    tracar(7, morto ? '#888' : cor);
+    c.strokeStyle = '#f4f4f4'; c.lineWidth = 8; c.beginPath(); c.moveTo(-4, -2); c.lineTo(5, -2); c.stroke(); // faixa na cintura
+    // rastro de velocidade nas pontas que vão longe (golpe, giro)
+    if (L.m >= 0 || L.fd) for (const [px, py, ancora] of [[P.mf[0] + ombro[0], P.mf[1], 1], [P.pf[0], P.pf[1], 0], [P.mt[0] + ombro[0], P.mt[1], 1], [P.pt[0], P.pt[1], 0]]) {
+      if (Math.hypot(px, py) < 58) continue;
+      c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 4;
+      c.beginPath(); c.arc(0, 0, Math.hypot(px, py), Math.atan2(py, px) - 1.0, Math.atan2(py, px)); c.stroke();
+    }
+    // faixa na cabeça (kung fu!) com as pontas ao vento
+    c.strokeStyle = '#1a0a05cc'; c.fillStyle = morto ? '#999' : tom(cor, .15); c.lineWidth = 3;
+    c.beginPath(); c.arc(cabeca[0], cabeca[1], 13, 0, 7); c.fill(); c.stroke();
+    c.strokeStyle = '#e63946'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(cabeca[0] - 12, cabeca[1] - 3); c.lineTo(cabeca[0] + 12, cabeca[1] - 3); c.stroke();
+    c.lineWidth = 3;
+    for (const k of [0, 1]) {
+      c.beginPath(); c.moveTo(cabeca[0] - 12, cabeca[1] - 3);
+      c.quadraticCurveTo(cabeca[0] - 24, cabeca[1] - 3 + Math.sin(tempo * 9 + k * 2) * 6 + k * 6, cabeca[0] - 36, cabeca[1] + 2 + Math.sin(tempo * 9 + k) * 9 + k * 8);
+      c.stroke();
+    }
+    if (!morto) { c.fillStyle = '#1a0a05'; c.beginPath(); c.arc(cabeca[0] + 6, cabeca[1] + 3, 2.2, 0, 7); c.fill(); }
+    c.restore();
+  }
+
+  // ---------- efeitos ----------
+  const popup = (x, y, texto, cor, tam = 28) => pops.push({ x, y, texto, cor, tam, em: performance.now() });
+  function faisca(x, y, cor, n, v) {
+    for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = v * (.3 + Math.random()); faiscas.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * .3, cor, t: .3 + Math.random() * .3, em: performance.now() }); }
+  }
+
+  const meu = () => estado?.lutadores.find(j => j.id === eu);
+
+  function desenhar(agora) {
+    if (!ativo) return;
+    requestAnimationFrame(desenhar);
+    const dt = Math.min(.05, (agora - antes) / 1000 || 0); antes = agora;
+    const W = tela.width, H = tela.height, z = zoom(), [ox, oy] = origem();
+    if (fundo.width !== W || fundo.height !== H) pintarFundo();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(fundo, 0, 0);
+    if (!estado) { escrever(ctx, 'Conectando…', W / 2, H / 2, 30); return; }
+    const tempo = agora / 1000;
+    ctx.save();
+    ctx.translate(ox + (tremor > 0 ? (Math.random() - .5) * tremor : 0), oy + (tremor > 0 ? (Math.random() - .5) * tremor : 0)); ctx.scale(z, z);
+    tremor = Math.max(0, tremor - dt * 60);
+
+    // posição suavizada (o servidor manda 30 vezes por segundo)
+    const lista = estado.lutadores.slice().sort((a, b) => (a.id === eu) - (b.id === eu));
+    for (const L of lista) {
+      let s = suaves.get(L.id);
+      if (!s) suaves.set(L.id, s = { x: L.x, y: L.y, rot: 0, lie: 0 });
+      const k = 1 - Math.pow(.0005, dt);
+      s.andando = Math.abs(L.x - s.x) > 3;
+      s.x = suave(s.x, L.x, k); s.y = suave(s.y, L.y, k);
+      // queda: no ar gira para trás sem parar; ao pousar assenta no chão; ao levantar volta à posição de pé, sempre pelo caminho curto
+      const caido = L.e >= 2, noAr = s.y < CHAO - 6, T = 2 * Math.PI;
+      if (caido && noAr) { s.rot -= 8 * dt; s.pousou = false; }
+      else if (caido) { if (!s.pousou) { s.pousou = true; s.alvo = -Math.PI / 2 + T * Math.floor((s.rot + Math.PI / 2) / T); } s.rot += (s.alvo - s.rot) * (1 - Math.exp(-16 * dt)); }
+      else { s.pousou = false; s.rot += (T * Math.ceil(s.rot / T - .001) - s.rot) * (1 - Math.exp(-8 * dt)); }
+      s.lie += ((caido ? 1 : 0) - s.lie) * (1 - Math.exp(-(caido ? 18 : 7) * dt));
+      boneco(ctx, { ...L, x: s.x, y: s.y, andando: s.andando, rotS: s.rot, lie: s.lie }, tempo, L.id === eu);
+    }
+    // nomes e barras de vida pequenas em cima de cada um
+    for (const L of lista) {
+      const s = suaves.get(L.id); if (L.e === 3) continue;
+      ctx.fillStyle = '#000a'; ctx.fillRect(s.x - 30, s.y - 190, 60, 7);
+      ctx.fillStyle = L.v > 50 ? '#52d273' : L.v > 25 ? '#ffd23f' : '#ff4d4d'; ctx.fillRect(s.x - 29, s.y - 189, 58 * L.v / 100, 5);
+      escrever(ctx, L.nome, s.x, s.y - 198, 17, L.id === eu ? '#ffe14d' : '#fff', 130);
+      if (L.cb > 1) escrever(ctx, `${L.cb} HITS`, s.x, s.y - 224, 20 + Math.min(L.cb, 8) * 2, '#ffa43a');
+    }
+    // ondas de chi
+    for (const [x, y, f, dono] of estado.proj) {
+      const g = ctx.createRadialGradient(x, y, 4, x, y, 40);
+      g.addColorStop(0, '#fff'); g.addColorStop(.35, '#7fe3ff'); g.addColorStop(1, '#2f7fff00');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 40, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#bff3ff'; ctx.lineWidth = 4;
+      for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x - f * i * 22, y - 8 + i * 2); ctx.lineTo(x - f * (i * 22 + 26), y + Math.sin(tempo * 40 + i) * 4); ctx.stroke(); }
+    }
+    // faíscas e textos
+    faiscas = faiscas.filter(f => (agora - f.em) / 1000 < f.t);
+    for (const f of faiscas) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 900 * dt; ctx.fillStyle = f.cor; ctx.globalAlpha = 1 - (agora - f.em) / 1000 / f.t; ctx.fillRect(f.x - 3, f.y - 3, 6, 6); }
+    ctx.globalAlpha = 1;
+    pops = pops.filter(p => agora - p.em < 900);
+    for (const p of pops) {
+      const t = (agora - p.em) / 900;
+      ctx.globalAlpha = 1 - t * t;
+      escrever(ctx, p.texto, p.x, p.y - t * 70, p.tam * (1 + (1 - t) * .3), p.cor);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    if (clarao > 0) { ctx.fillStyle = `rgba(255,255,255,${clarao})`; ctx.fillRect(0, 0, W, H); clarao = Math.max(0, clarao - dt * 2); }
+    hud(W, H);
+  }
+
+  function hud(W, H) {
+    const j = estado.lutadores.slice().sort((a, b) => b.pontos - a.pontos || b.v - a.v);
+    const mostrar = j.slice(0, 6); if (!mostrar.some(x => x.id === eu) && meu()) mostrar.push(meu());
+    const largo = Math.min(210, (W - 24) / mostrar.length - 8);
+    mostrar.forEach((L, i) => {
+      const x = 12 + i * (largo + 8), sou = L.id === eu;
+      ctx.fillStyle = '#000b'; ctx.beginPath(); ctx.roundRect(x, 10, largo, 46, 10); ctx.fill();
+      ctx.fillStyle = L.cor; ctx.fillRect(x, 14, 5, 38);
+      ctx.fillStyle = '#fff3'; ctx.fillRect(x + 12, 34, largo - 22, 8);
+      ctx.fillStyle = L.v > 50 ? '#52d273' : L.v > 25 ? '#ffd23f' : '#ff4d4d'; ctx.fillRect(x + 12, 34, (largo - 22) * L.v / 100, 8);
+      ctx.fillStyle = '#7fe3ff'; ctx.fillRect(x + 12, 45, (largo - 22) * L.c / 100, 4);
+      ctx.font = '700 13px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = sou ? '#ffe14d' : '#fff';
+      ctx.fillText(L.nome, x + 12, 28, largo - 56);
+      ctx.textAlign = 'right'; ctx.fillText(`${L.pontos} pts`, x + largo - 8, 28);
+    });
+    // relógio e rodada
+    escrever(ctx, Math.ceil(estado.tempo), W / 2, 92, 34, estado.tempo < 10 ? '#ff6b5a' : '#fff');
+    escrever(ctx, `Rodada ${estado.rodada}/${estado.total}`, W / 2, 114, 15, '#ffd9a0');
+
+    const eu_ = meu();
+    if (eu_) { // minha energia, grande, embaixo
+      const x = 16, y = H - BARRA - 34, w = Math.min(320, W * .4);
+      ctx.fillStyle = '#000b'; ctx.beginPath(); ctx.roundRect(x - 6, y - 24, w + 12, 54, 12); ctx.fill();
+      ctx.fillStyle = '#fff3'; ctx.fillRect(x, y, w, 16);
+      ctx.fillStyle = eu_.c >= 100 ? `hsl(${(performance.now() / 4) % 360},90%,60%)` : '#7fe3ff'; ctx.fillRect(x, y, w * eu_.c / 100, 16);
+      ctx.fillStyle = '#ffffff99'; for (const [m] of [[20], [35], [40]]) ctx.fillRect(x + w * m / 100 - 1, y, 2, 16);
+      ctx.font = '800 13px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+      ctx.fillText(eu_.c >= 100 ? 'CHI CHEIO! ↓ ↓ + J = FÚRIA' : `CHI ${eu_.c}%  (onda 20 · mortal 30 · dragão 35 · furacão 40 · fúria 100)`, x, y - 8, w);
+    }
+    if (ajuda && celular === false) {
+      ctx.font = '600 12px system-ui'; ctx.textAlign = 'right'; ctx.fillStyle = '#ffffffaa';
+      ctx.fillText('H: esconder ajuda', W - 14, 72);
+      const linhas = ['A D / ← →  anda · W  pula (2x no ar!) · S  agacha', 'toque duplo ← →  arrancada / esquiva', 'pule + ← ou →  mortal; no mortal J/K giram e batem', 'J soco · K chute · L defende', '— COMBOS (acertou? emende rápido) —', 'soco → chute → ↓+J (gancho) → ↓+K (rasteira)', 'não repita o mesmo golpe!', '— ESPECIAIS (gastam chi) —', '↓ → + J   onda de chi', '→ ↓ → + J   dragão', '↓ ← + K   furacão', '↓ ↑ + K   mortal (cambalhota)', '↓ ↓ + J   fúria (chi cheio)'];
+      linhas.forEach((l, i) => { ctx.fillStyle = l.startsWith('—') ? '#ffd23f' : '#fff'; ctx.fillText(l, W - 14, 84 + i * 17); });
+    }
+    if (estado.fase === 'espera') {
+      ctx.fillStyle = '#000a'; ctx.beginPath(); ctx.roundRect(W / 2 - 250, H / 2 - 120, 500, 190, 20); ctx.fill();
+      escrever(ctx, `RODADA ${estado.rodada}`, W / 2, H / 2 - 70, 30, '#ffd23f');
+      escrever(ctx, Math.ceil(estado.espera), W / 2, H / 2 - 20, 56);
+      escrever(ctx, 'Quem digita melhor, bate mais forte!', W / 2, H / 2 + 28, 18, '#fff', 480);
+      escrever(ctx, 'Emende golpes diferentes e use as sequências especiais.', W / 2, H / 2 + 52, 15, '#ffd9a0', 480);
+    } else if (estado.fase === 'fimRodada') {
+      escrever(ctx, estado.vencedor === '—' ? 'EMPATE!' : `${estado.vencedor} venceu a rodada!`, W / 2, H / 2 - 20, 40, '#ffd23f', W - 30);
+    }
+  }
+
+  jogos.luta = {
+    boneco, // exposto para a folha de poses de teste
+    iniciar() {
+      if (ativo) return;
+      ativo = true; estado = null; pops = []; faiscas = []; suaves = new Map(); apertadas.clear(); tremor = clarao = 0; fundo.width = 0;
+      tela.style.display = 'block';
+      $('mudo').hidden = false;
+      antes = performance.now();
+      requestAnimationFrame(desenhar);
+    },
+    receber(m) {
+      if (m.t === 'estado') {
+        estado = m;
+        for (const ev of m.ev) {
+          const [tipo] = ev;
+          if (tipo === 'hit') {
+            const [, x, y, dano, cb, quem] = ev, sou = quem === eu;
+            faisca(x, y, '#ffe14d', 8 + Math.min(10, dano | 0), 380); faisca(x, y, '#fff', 4, 260);
+            popup(x, y - 30, String(Math.round(dano)), sou ? '#ffe14d' : '#fff', sou ? 30 : 22);
+            if (cb >= 3 && sou) popup(x, y - 66, `COMBO x${cb}!`, '#ff8a1f', 30 + cb * 2);
+            S.estouro?.();
+          } else if (tipo === 'bloq') { faisca(ev[1], ev[2], '#9be7ff', 8, 220); S.escudo?.(); }
+          else if (tipo === 'esp') {
+            const nome = NOMES[ev[1]];
+            popup(ev[2], ev[3] - 140, TITULO[nome], '#7fe3ff', 36); S.poder?.();
+            if (nome === 'furia' || nome === 'dragao') { tremor = 16; faisca(ev[2], ev[3] - 30, '#ffd23f', 24, 420); }
+          } else if (tipo === 'ko') { tremor = 30; clarao = .5; faisca(ev[1], ev[2] - 60, '#ff5a4f', 40, 560); popup(ev[1], ev[2] - 120, 'K.O.!', '#ff4d4d', 56); S.capotar?.(); }
+        }
+      } else if (m.t === 'fim') {
+        ativo = false; apertadas.clear();
+        tela.style.display = 'none';
+        $('mudo').hidden = true;
+        $('resTitulo').textContent = 'Fim da luta';
+        $('resLista').replaceChildren();
+        m.jogadores.sort((a, b) => b.pontos - a.pontos).forEach((j, i) => item($('resLista'), `${['🥇', '🥈', '🥉'][i] || `${i + 1}º`} ${j.nome}: ${j.pontos} pts · ${j.vitorias} rodada(s) · ${j.kos} K.O. · maior combo ${j.maiorCombo}`, j.cor));
+        $('oficina').hidden = true;
+        $('voltar').hidden = false;
+        mostrar('resultado');
+        S.campeao?.();
+      }
+    },
+  };
+  addEventListener('keydown', e => { if (ativo && e.key.toLowerCase() === 'h') ajuda = !ajuda; });
+
+  // capa do jogo no menu
+  const c = $('arteLuta').getContext('2d');
+  const ceu = c.createLinearGradient(0, 0, 0, 240);
+  ceu.addColorStop(0, '#2b1650'); ceu.addColorStop(.6, '#c8456b'); ceu.addColorStop(1, '#ffb066');
+  c.fillStyle = ceu; c.fillRect(0, 0, 480, 240);
+  c.fillStyle = '#ffe9b0'; c.beginPath(); c.arc(360, 80, 34, 0, 7); c.fill();
+  c.fillStyle = '#3a1a4a'; c.beginPath(); c.moveTo(0, 190); c.lineTo(90, 120); c.lineTo(190, 190); c.lineTo(300, 110); c.lineTo(480, 190); c.lineTo(480, 240); c.lineTo(0, 240); c.fill();
+  c.fillStyle = '#4a3226'; c.fillRect(0, 190, 480, 50);
+  for (const [x, f, cor, m, pr] of [[150, 1, '#4cc9f0', 0, .5], [330, -1, '#ff5a5f', 1, .5]]) {
+    c.save(); c.translate(x, 0); c.scale(1.3, 1.3); c.translate(-x, 0);
+    boneco(c, { x, y: 145, f, cor, e: 0, m, pr, ag: 0, df: 0 }, 1, false); c.restore();
+  }
+  c.fillStyle = '#ffe14d'; c.beginPath(); c.arc(240, 120, 12, 0, 7); c.fill();
+  c.fillStyle = '#fff8'; c.beginPath(); c.arc(240, 120, 22, 0, 7); c.fill();
+})();

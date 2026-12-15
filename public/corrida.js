@@ -2,7 +2,7 @@
 (() => {
   const ctl = { gas: false, freio: false };
   let fase = null, mapa, carro, galoes, outros, inicio, ativo = false, quadro = 0;
-  let acum = 0, antes = 0, ultimoEnvio = 0, secoT = 0, posto = null, aviso = '', avisoAte = 0, travado = 0, terminei = false, chegadas = [], relogio = null, upAnterior = {};
+  let antesQ = 0, acum = 0, antes = 0, ultimoEnvio = 0, secoT = 0, posto = null, aviso = '', avisoAte = 0, travado = 0, queda = null, angAnt = 0, terminei = false, chegadas = [], relogio = null, upAnterior = {};
 
   const linha = (c, i) => `${i + 1}º ${c.nome}: ${c.tempo.toFixed(1)}s (chegou ${new Date(c.hora).toLocaleTimeString('pt-BR')})`;
   const corDe = id => sala.jogadores.find(j => j.id === id)?.cor;
@@ -33,19 +33,57 @@
     if (!v) S.calar?.();
   }
 
+  // capotar: o carro continua a rolar com o embalo, quica, para de rodas para o ar e depois se desvira com um pulinho
+  function iniciarQueda() {
+    const { a, b } = carro, ang = Math.atan2(b.y - a.y, b.x - a.x);
+    let vang = ang - angAnt; vang = (vang > Math.PI ? vang - 2 * Math.PI : vang < -Math.PI ? vang + 2 * Math.PI : vang) / F.DT;
+    const vx = Math.max(-700, Math.min(700, (b.x - b.px) / F.DT));
+    queda = { t: 0, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ang, vx, vy: Math.max(-300, Math.min(500, (b.y - b.py) / F.DT)), vang: Math.max(-9, Math.min(9, vang)), fagulhas: [] };
+    if (Math.abs(queda.vang) < 3) queda.vang = (vx >= 0 ? 1 : -1) * -4; // sempre dá pelo menos uma voltinha
+  }
+  function passoQueda(dt) {
+    const q = queda, v = carro.v, T = 2 * Math.PI;
+    q.t += dt;
+    q.vy -= 1700 * dt;
+    q.x += q.vx * dt; q.y += q.vy * dt;
+    const solo = F.altura(mapa, q.x), decl = Math.atan2(F.altura(mapa, q.x + 6) - F.altura(mapa, q.x - 6), 12);
+    const rel = q.ang - decl, c = Math.cos(rel);
+    const ficar = v.R + (v.cabeca + 8 - v.R) * (1 - c) / 2 + Math.abs(Math.sin(rel)) * v.L * 0.1; // altura do centro com o carro nessa posição
+    if (q.y <= solo + ficar) {
+      if (q.vy < -200) for (let i = 0; i < 8; i++) q.fagulhas.push({ x: q.x + (Math.random() - .5) * v.L, y: solo + 4, vx: (Math.random() - .5) * 260 + q.vx * .3, vy: 120 + Math.random() * 260, t: .5 });
+      q.y = solo + ficar;
+      q.vy = q.vy < -150 ? -q.vy * 0.28 : 0;
+      q.vx *= Math.exp(-2.4 * dt); q.vang *= Math.exp(-2.2 * dt);
+    } else q.vang *= Math.exp(-0.25 * dt);
+    if (q.t < 2.0) { // gira e assenta de rodas para o ar
+      q.ang += q.vang * dt;
+      if (q.t > 0.6) { const alvo = decl + Math.PI + T * Math.round((q.ang - decl - Math.PI) / T); q.ang += (alvo - q.ang) * (1 - Math.exp(-6 * dt)); }
+    } else { // se desvira, pelo lado para onde já estava girando, com um pulinho
+      if (q.alvo === undefined) { q.alvo = decl + T * (q.vang >= 0 ? Math.ceil : Math.floor)((q.ang - decl) / T); q.vy = 380; }
+      q.ang += (q.alvo - q.ang) * (1 - Math.exp(-5 * dt));
+    }
+    q.fagulhas = q.fagulhas.filter(f => (f.t -= dt) > 0);
+    for (const f of q.fagulhas) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy -= 900 * dt; }
+    return q;
+  }
+
   const ABASTECE = 6; // segundos: frentista chega (2), enche (3) e sai (1)
 
   function simular() {
     if (terminei || performance.now() < inicio) return;
     if (travado > 0) { // capotado: fica de rodas pro ar e depois volta
       travado -= F.DT;
-      if (travado <= 0) carro = F.reerguer(mapa, carro);
+      if (travado <= 0) {
+        if (queda) carro.a.x = carro.b.x = queda.x + 80; // volta exatamente onde o carro parou (o reerguer recua 80)
+        carro = F.reerguer(mapa, carro); queda = null;
+      }
       return;
     }
     if (posto !== null) { // parado esperando o frentista
       if ((posto += F.DT) >= ABASTECE) { carro = F.abastecer(mapa, carro); posto = null; secoT = 0; }
       return;
     }
+    angAnt = Math.atan2(carro.b.y - carro.a.y, carro.b.x - carro.a.x);
     F.passo(mapa, carro, ctl);
     if (carro.premio) {
       const { giros, altura } = carro.premio, partes = [];
@@ -56,7 +94,7 @@
     }
     const x = (carro.a.x + carro.b.x) / 2;
     for (const g of galoes) if (!g.pego && Math.abs(x - g.x) < 45) { g.pego = true; carro.fuel = carro.tanque; }
-    if (carro.capotou) { travado = 2; S.capotar?.(); falar('Capotou!', 2); return; }
+    if (carro.capotou) { travado = 2.7; iniciarQueda(); S.capotar?.(); falar('Capotou!', 2); return; }
     if (x >= mapa.len) { terminei = true; enviar({ t: 'chegou' }); aviso = ''; }
     // sem gasolina: anda no embalo até quase parar, aí chama o frentista
     secoT = carro.fuel <= 0 ? secoT + F.DT : 0;
@@ -96,7 +134,9 @@
     while (acum >= F.DT) { simular(); acum -= F.DT; }
 
     const { a, b } = carro;
-    const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x);
+    let x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x);
+    if (queda) { passoQueda(Math.min(0.05, (agora - (antesQ || agora)) / 1000)); ({ x, y, ang } = queda); }
+    antesQ = agora;
     if (agora - ultimoEnvio > 66) { ultimoEnvio = agora; enviar({ t: 'pos', x: Math.round(x), y: Math.round(y), a: +ang.toFixed(2), f: posto !== null }); }
 
     // motor do próprio carro; desliga capotado, abastecendo ou depois de chegar
@@ -142,6 +182,7 @@
     });
     const meu = eusou();
     desenharCarro(x, y, ang, meu.cor, meu.nome, 1, carro.tipo, ctl.gas && carro.fuel > 0 && posto === null);
+    if (queda) for (const f of queda.fagulhas) { ctx.globalAlpha = Math.min(1, f.t * 2); ctx.fillStyle = '#ffcf5a'; ctx.fillRect(f.x - 2, -f.y - 2, 4, 4); ctx.globalAlpha = 1; }
     if (posto !== null) desenharFrentista(x, posto);
     ctx.restore();
 
@@ -251,6 +292,7 @@
   $('pronto').onclick = () => enviar({ t: 'pronto' });
 
   jogos.corrida = {
+    depurar: () => ({ queda, travado, carro }), // só para os testes no navegador
     sala() {
       festejar(eusou().up);
       garagem($('veiculos'));
@@ -264,7 +306,7 @@
         carro = F.criarCarro(mapa, { ...eusou().up }, 120, eusou().veiculo);
         clearInterval(relogio);
         galoes = F.galoes(mapa).map(x => ({ x, pego: false }));
-        outros = {}; chegadas = []; terminei = false; secoT = travado = acum = 0; posto = null; aviso = '';
+        outros = {}; chegadas = []; terminei = false; secoT = travado = acum = 0; queda = null; posto = null; aviso = '';
         inicio = performance.now() + m.espera;
         antes = performance.now();
         mostrar(); ligar(true);

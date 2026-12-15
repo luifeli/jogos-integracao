@@ -8,15 +8,19 @@ const A = require('./public/arena.js');
 const BOTS = require('./bots.js');
 const Q = require('./queimada.js');
 const B = require('./baloes.js');
+const Luta = require('./luta.js');
+const Ar = require('./ar.js');
+const Ranking = require('./ranking.js');
 const Robos = require('./robos.js');
 const M = require('./public/robos-motor.js');
-const REGRAS = { queimada: Q, baloes: B, robos: Robos }; // jogos com regras em módulo próprio
+const REGRAS = { queimada: Q, baloes: B, robos: Robos, luta: Luta, ar: Ar }; // jogos com regras em módulo próprio
 
 const PORT = process.env.PORT || 3000;
 const OFICINA_S = Number(process.env.OFICINA_S) || 30; // tempo para upgrade entre fases
-const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js' };
+const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js', '/luta.js': 'luta.js', '/controle.js': 'controle.js', '/ar.js': 'ar.js' };
 
 const server = http.createServer((req, res) => {
+  if (req.url === '/ranking') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(Ranking.tudo())); }
   const nome = ARQUIVOS[req.url.split('?')[0]];
   if (!nome) { res.writeHead(404); return res.end('404'); }
   res.writeHead(200, { 'Content-Type': (nome.endsWith('.js') ? 'text/javascript' : 'text/html') + '; charset=utf-8' });
@@ -57,6 +61,7 @@ function nascer(sala, p) {
   }
   [p.x, p.y] = melhor || [100, 100];
   p.vida = 3; p.morto = 0;
+  p.gran ??= 2; p.granT ??= 0; // granadas: começa com 2 e ganha mais com o tempo
   p.ef = {}; p.escudo = false; // ef: segundos que faltam de cada poder ou armadilha
 }
 
@@ -86,6 +91,50 @@ function atirar(sala, p, x, y, ang, som) {
   if (fofo) { x += Math.cos(ang) * 40; y += Math.sin(ang) * 40; }
   sala.disparos.push([p.id, fofo ? 'fofinho' : som, x | 0, y | 0]);
   sala.tiros.push({ x, y, vx: Math.cos(ang) * vel, vy: Math.sin(ang) * vel, dono: p.id, cor: p.cor, r: p.ef.gigante ? 15 : 5, fofo, idade: 0 });
+}
+
+// granada: voa e desacelera, quica nas paredes e explode depois do pavio; a explosão pinta quem está perto e não atrás de parede
+const GRANADA = { pavio: 1.6, raio: 130, volta: 12, max: 3 };
+function lancarGranada(sala, p, ang, dist) {
+  if (p.gran <= 0 || p.vida <= 0) return;
+  p.gran--;
+  const v = Math.max(120, Math.min(560, dist)) / 0.44; // com o atrito abaixo, percorre ~0.44 * v
+  sala.granadas.push({ x: p.x, y: p.y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, dono: p.id, cor: p.cor, pavio: GRANADA.pavio });
+  sala.sons.push(['lancou', p.x | 0, p.y | 0]);
+}
+
+function explodir(sala, g, manchas) {
+  sala.explosoes.push([g.x | 0, g.y | 0, g.cor]);
+  for (let i = 0; i < 16; i++) { const a = Math.random() * 7, d = Math.random() * GRANADA.raio; manchas.push([(g.x + Math.cos(a) * d) | 0, (g.y + Math.sin(a) * d) | 0, g.cor]); }
+  const autor = sala.jogadores.get(g.dono);
+  for (const p of sala.jogadores.values()) {
+    const d = Math.hypot(p.x - g.x, p.y - g.y);
+    if (p.vida <= 0 || d > GRANADA.raio || !temVisao(g, p)) continue;
+    if (p.escudo) { p.escudo = false; enviar(p, { t: 'escudo' }); continue; }
+    manchas.push([p.x | 0, p.y | 0, g.cor]);
+    if (autor) for (const q of new Set([autor, p])) enviar(q, { t: 'acerto', frase: autor.frase, levou: q === p });
+    p.vida = Math.max(0, p.vida - (d < 60 ? 2 : 1)); // bem no meio, leva dois
+    if (p.vida > 0) continue;
+    p.morto = 2;
+    if (autor && p !== autor) autor.pontos++;
+    else if (autor) autor.pontos = Math.max(0, autor.pontos - 1); // se explodiu sozinho
+    todos(sala, { t: 'abate', de: autor ? autor.nome : '', em: p.nome });
+  }
+}
+
+function moverGranadas(sala, dt, manchas) {
+  sala.granadas = sala.granadas.filter(g => {
+    for (let i = 0; i < 3; i++) {
+      const h = dt / 3;
+      if (naParede(g.x + g.vx * h, g.y, 8)) g.vx *= -0.5; else g.x += g.vx * h;
+      if (naParede(g.x, g.y + g.vy * h, 8)) g.vy *= -0.5; else g.y += g.vy * h;
+    }
+    const atrito = Math.exp(-2.2 * dt);
+    g.vx *= atrito; g.vy *= atrito;
+    if ((g.pavio -= dt) > 0) return true;
+    explodir(sala, g, manchas);
+    return false;
+  });
 }
 
 const temVisao = (a, b) => {
@@ -132,6 +181,7 @@ function pegarItens(sala, dt) {
 
 
 function tickTinta(sala, dt) {
+  sala.granadas ??= []; sala.explosoes ??= []; sala.sons ??= [];
   const contando = sala.espera > 0; // contagem regressiva: ninguém se mexe
   if (contando) sala.espera -= dt;
   else {
@@ -140,6 +190,8 @@ function tickTinta(sala, dt) {
       if (p.vida <= 0) { if ((p.morto -= dt) <= 0) nascer(sala, p); return; }
       for (const k in p.ef) if ((p.ef[k] -= dt) <= 0) delete p.ef[k];
       p.recarga -= dt;
+      if (p.gran < GRANADA.max && (p.granT += dt) >= GRANADA.volta) { p.gran++; p.granT = 0; }
+      if (p.gran >= GRANADA.max) p.granT = 0;
       if (p.ef.drone) voarDrone(sala, p, dt);
       if (p.ef.urso) return; // abraçado: não anda nem atira
       if (p.ef.banana) { // desliza um instante, depois fica no chão até levantar
@@ -156,6 +208,8 @@ function tickTinta(sala, dt) {
       dx = dx / n * passo; dy = dy / n * passo;
       if (!naParede(p.x + dx, p.y, 16)) p.x += dx;
       if (!naParede(p.x, p.y + dy, 16)) p.y += dy;
+      if (i.gr && !p.grAntes) lancarGranada(sala, p, i.ang, i.dg);
+      p.grAntes = i.gr;
       if ((i.tiro || p.ef.rajada) && p.recarga <= 0) {
         p.recarga = p.ef.rajada ? 0.14 : 0.35;
         atirar(sala, p, p.x, p.y, i.ang, p.som);
@@ -165,6 +219,7 @@ function tickTinta(sala, dt) {
   }
 
   const manchas = [], disparos = sala.disparos.splice(0);
+  if (!contando) moverGranadas(sala, dt, manchas);
   sala.tiros = sala.tiros.filter(t => {
     for (let s = 0; s < 3; s++) { // subpassos para não atravessar
       t.x += t.vx * dt / 3; t.y += t.vy * dt / 3;
@@ -190,13 +245,14 @@ function tickTinta(sala, dt) {
 
   const decimo = v => Math.ceil(v * 10) / 10;
   todos(sala, {
-    t: 'estado', tempo: Math.max(0, sala.tempo), manchas, disparos,
+    t: 'estado', tempo: Math.max(0, sala.tempo), manchas, disparos, sons: sala.sons.splice(0), explosoes: sala.explosoes.splice(0),
+    granadas: sala.granadas.map(g => [g.x | 0, g.y | 0, g.cor, +g.pavio.toFixed(2)]),
     espera: Math.max(0, sala.espera), extras: sala.extras,
     itens: sala.itens.filter(i => i.volta <= 0).map(i => [i.x | 0, i.y | 0, i.tipo]),
     tiros: sala.tiros.map(t => [t.x | 0, t.y | 0, t.cor, t.r, t.fofo ? 1 : 0, decimo(t.idade += dt)]),
     jogadores: [...sala.jogadores.values()].map(p => ({
       id: p.id, nome: p.nome, cor: p.cor, x: p.x | 0, y: p.y | 0, ang: p.input.ang, vida: p.vida, pontos: p.pontos,
-      escudo: p.escudo, ef: Object.fromEntries(Object.entries(p.ef).map(([k, v]) => [k, decimo(v)])),
+      gran: p.gran, escudo: p.escudo, ef: Object.fromEntries(Object.entries(p.ef).map(([k, v]) => [k, decimo(v)])),
       drone: p.ef.drone && p.drone ? [p.drone.x | 0, p.drone.y | 0] : null,
     })),
   });
@@ -296,14 +352,26 @@ function enderecoRede() {
 }
 
 // ---------- conexões ----------
+// fim de partida: cada pessoa (bots não) entra no ranking do jogo com os pontos que fez
+function fechar(sala) {
+  sala.registrado = true;
+  const antes = Ranking.top(sala.jogo)[0] || null, meus = [];
+  sala.jogadores.forEach(p => {
+    if (p.nivel || !(p.pontos > 0)) return;
+    meus.push({ id: p.id, nome: p.nome, pontos: p.pontos, ...Ranking.registrar(sala.jogo, p.nome, p.pontos) });
+  });
+  if (meus.length) todos(sala, { t: 'ranking', jogo: sala.jogo, top: Ranking.top(sala.jogo), antes, meus });
+}
+
 function comecar(sala, m) {
+  sala.registrado = false;
   montarBots(sala, m.bots, m.nivel);
-  sala.jogadores.forEach(p => { p.pontos = 0; p.creditos = 0; p.up = {}; });
+  sala.jogadores.forEach(p => { p.pontos = 0; p.creditos = 0; p.up = {}; p.gran = 2; p.granT = 0; });
   if (sala.jogo === 'tinta') {
     sala.estado = 'jogando';
     sala.tempo = [2, 3, 5].includes(m.minutos) ? m.minutos * 60 : 180;
     sala.tiros = [];
-    sala.disparos = [];
+    sala.disparos = []; sala.granadas = []; sala.explosoes = []; sala.sons = [];
     sala.itens = [];
     sala.extras = { poderes: !!m.poderes, armadilhas: !!m.armadilhas };
     sala.espera = m.poderes || m.armadilhas ? 12 : 3; // tempo maior para ler a explicação
@@ -316,6 +384,14 @@ function comecar(sala, m) {
     lobby(sala);
   } else if (sala.jogo === 'baloes') {
     B.comecar(sala, m);
+    lobby(sala);
+  } else if (sala.jogo === 'ar') {
+    if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
+    Ar.comecar(sala, m);
+    lobby(sala);
+  } else if (sala.jogo === 'luta') {
+    if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
+    Luta.comecar(sala, m);
     lobby(sala);
   } else if (sala.jogo === 'robos') {
     if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel); // batalha precisa de adversário
@@ -353,7 +429,7 @@ wss.on('connection', ws => {
         let codigo;
         do codigo = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
         while (salas.has(codigo));
-        s = { codigo, jogo: ['corrida', 'queimada', 'baloes', 'robos'].includes(m.jogo) ? m.jogo : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
+        s = { codigo, jogo: ['corrida', 'queimada', 'baloes', 'robos', 'luta', 'ar'].includes(m.jogo) ? m.jogo : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
         salas.set(codigo, s);
       } else {
         s = salas.get(String(m.codigo || '').toUpperCase());
@@ -365,7 +441,7 @@ wss.on('connection', ws => {
       p.cor = corLivre(sala);
       p.time = Q.menorTime(sala);
       sala.jogadores.set(p.id, p);
-      enviar(p, { t: 'oi', id: p.id, arena: { queimada: Q.QUADRA, baloes: B.CEU, robos: M.ARENA }[sala.jogo] || ARENA, paredes: PAREDES, rede: enderecoRede() });
+      enviar(p, { t: 'oi', id: p.id, arena: { queimada: Q.QUADRA, baloes: B.CEU, robos: M.ARENA, luta: Luta.ARENA, ar: Ar.ARENA }[sala.jogo] || ARENA, paredes: PAREDES, rede: enderecoRede() });
       if (sala.jogo === 'queimada' && sala.estado === 'jogando') Q.entrar(sala, p);
       if (sala.jogo === 'tinta' && sala.estado === 'jogando') nascer(sala, p);
       lobby(sala);
@@ -376,13 +452,15 @@ wss.on('connection', ws => {
     const dono = sala.dono === p.id;
     if (m.t === 'comecar' && dono && (sala.estado === 'lobby' || sala.estado === 'fim')) comecar(sala, m);
     else if (m.t === 'input' && sala.estado === 'jogando') {
-      p.input = { w: !!m.w, a: !!m.a, s: !!m.s, d: !!m.d, tiro: !!m.tiro, pega: !!m.pega, forca: Number.isFinite(m.forca) ? Math.max(0, Math.min(1, m.forca)) : null, ang: Number.isFinite(m.ang) ? m.ang : 0 };
+      p.input = { w: !!m.w, a: !!m.a, s: !!m.s, d: !!m.d, tiro: !!m.tiro, pega: !!m.pega, gr: !!m.gr, dg: Number.isFinite(m.dg) ? m.dg : 400, forca: Number.isFinite(m.forca) ? Math.max(0, Math.min(1, m.forca)) : null, ang: Number.isFinite(m.ang) ? m.ang : 0 };
     } else if (m.t === 'estilo') {
       const nome = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v); // o cliente ignora nomes que não conhece
       if (nome(m.som)) p.som = m.som;
       if (nome(m.frase)) p.frase = m.frase;
     } else if (sala.jogo === 'robos') {
       Robos.mensagem(sala, p, m);
+    } else if (sala.jogo === 'luta') {
+      if (m.t === 'tec') Luta.tecla(sala, p, m.k, m.v);
     } else if (sala.jogo === 'baloes') {
       if (m.t === 'flecha' && Number.isFinite(m.ang) && Number.isFinite(m.forca)) B.atirar(sala, p, m.ang, m.forca);
     } else if (sala.jogo === 'queimada' && sala.estado !== 'jogando') {
@@ -440,6 +518,7 @@ if (require.main === module) setInterval(() => {
   const agora = Date.now(), dt = Math.min(0.1, (agora - antes) / 1000);
   antes = agora;
   salas.forEach(sala => {
+    if (sala.estado === 'fim' && !sala.registrado) fechar(sala);
     if (sala.jogo === 'tinta' && sala.estado === 'jogando') tickTinta(sala, dt);
     else if (REGRAS[sala.jogo] && sala.estado === 'jogando') {
       REGRAS[sala.jogo].tick(sala, dt, msg => todos(sala, msg));
@@ -448,7 +527,7 @@ if (require.main === module) setInterval(() => {
   });
 }, 1000 / 30);
 
-if (require.main !== module) module.exports = { tickTinta, nascer, comecar, ARENA, A };
+if (require.main !== module) module.exports = { tickTinta, nascer, comecar, fechar, ARENA, A };
 else server.listen(PORT, () => {
   console.log(`Aberto em http://localhost:${PORT}`);
   Object.values(os.networkInterfaces()).flat()

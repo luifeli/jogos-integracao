@@ -11,6 +11,7 @@
   const mouse = { x: 0, y: 0 };
   let cliqueRapido = false, agarrar = false; // toques curtos não podem se perder entre um envio e outro
   let final = null; // puxada solta: vai em alguns envios para não se perder
+  let efeitos = [], tremor = 0, antes = 0, cache = null;
   let estado = null, avisos = [], destaque = null, ativo = false, ang = 0, timer = null, toque = false, posicoes = {};
 
   const MAPA = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd' };
@@ -83,30 +84,80 @@
     ctx.strokeText(texto, x, y, max); ctx.fillStyle = cor; ctx.fillText(texto, x, y, max);
   }
 
-  function quadra() {
-    const { w, h, fundo } = arena, meio = w / 2;
-    ctx.fillStyle = '#c98a4b'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#0000000d';
-    for (let y = 0; y < h; y += 60) ctx.fillRect(0, y, w, 30); // tábuas
-    ctx.fillStyle = '#2f6fed26'; ctx.fillRect(fundo, 0, meio - fundo, h);
-    ctx.fillStyle = '#e0393e26'; ctx.fillRect(meio, 0, meio - fundo, h);
-    ctx.fillStyle = '#e0393e66'; ctx.fillRect(0, 0, fundo, h);       // cemitério do vermelho
-    ctx.fillStyle = '#2f6fed66'; ctx.fillRect(w - fundo, 0, fundo, h); // cemitério do azul
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, w - 6, h - 6);
-    for (const x of [fundo, meio, w - fundo]) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-    ctx.beginPath(); ctx.arc(meio, h / 2, 90, 0, 7); ctx.stroke();
-    ctx.fillStyle = '#ffffff88'; ctx.font = 'bold 30px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText('CEMITÉRIO', fundo / 2, h / 2, fundo - 10);
-    ctx.fillText('CEMITÉRIO', w - fundo / 2, h / 2, fundo - 10);
+  // a quadra não muda: é desenhada uma vez numa imagem e depois só copiada
+  function pintarQuadra() {
+    const { w, h, fundo } = arena, meio = w / 2, M = 40;
+    cache = document.createElement('canvas'); cache.width = w + 2 * M; cache.height = h + 2 * M;
+    const c = cache.getContext('2d');
+    c.translate(M, M);
+    c.fillStyle = '#241710'; c.fillRect(-M, -M, w + 2 * M, h + 2 * M);
+    for (let i = 0; i < 90; i++) { // torcida ao redor, só cabeças
+      const lado = i % 4, t = (i * 0.618 % 1), cor = ['#e8b89a', '#c68642', '#8d5524', '#f1c27d', '#ffdbac'][i % 5];
+      c.fillStyle = cor; c.beginPath();
+      c.arc(lado < 2 ? t * w : (lado === 2 ? -20 : w + 20), lado < 2 ? (lado ? h + 20 : -20) : t * h, 9, 0, 7); c.fill();
+    }
+    const madeira = c.createLinearGradient(0, 0, 0, h);
+    madeira.addColorStop(0, '#d9a15e'); madeira.addColorStop(.5, '#c98a4b'); madeira.addColorStop(1, '#b97a3d');
+    c.fillStyle = madeira; c.fillRect(0, 0, w, h);
+    for (let y = 0, i = 0; y < h; y += 56, i++) { // tábuas com emendas desencontradas
+      c.fillStyle = i % 2 ? '#00000010' : '#ffffff0a'; c.fillRect(0, y, w, 56);
+      c.fillStyle = '#0000001f'; c.fillRect(0, y, w, 2);
+      for (let x = (i * 211) % 330; x < w; x += 330) c.fillRect(x, y, 2, 56);
+    }
+    c.fillStyle = '#2f6fed2a'; c.fillRect(fundo, 0, meio - fundo, h);
+    c.fillStyle = '#e0393e2a'; c.fillRect(meio, 0, meio - fundo, h);
+    for (const [x, cor] of [[0, '#e0393e'], [w - fundo, '#2f6fed']]) { // cemitérios listrados
+      c.fillStyle = cor + '55'; c.fillRect(x, 0, fundo, h);
+      c.save(); c.beginPath(); c.rect(x, 0, fundo, h); c.clip();
+      c.strokeStyle = cor + '44'; c.lineWidth = 10;
+      for (let k = -h; k < fundo + h; k += 36) { c.beginPath(); c.moveTo(x + k, 0); c.lineTo(x + k + h, h); c.stroke(); }
+      c.restore();
+      c.save(); c.translate(x + fundo / 2, h / 2); c.rotate(-Math.PI / 2);
+      c.fillStyle = '#ffffffaa'; c.font = 'bold 34px system-ui'; c.textAlign = 'center'; c.fillText('💀 CEMITÉRIO', 0, 10, h * .6); c.restore();
+    }
+    c.strokeStyle = '#fff'; c.lineWidth = 6; c.lineJoin = 'round'; c.shadowColor = '#0006'; c.shadowBlur = 4;
+    c.strokeRect(3, 3, w - 6, h - 6);
+    for (const x of [fundo, meio, w - fundo]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+    c.beginPath(); c.arc(meio, h / 2, 90, 0, 7); c.stroke();
+    c.shadowBlur = 0;
+    c.fillStyle = '#ffd60a'; c.beginPath(); c.arc(meio, h / 2, 14, 0, 7); c.fill(); // marca do meio
+    const luz = c.createRadialGradient(meio, h / 2, h * .3, meio, h / 2, w * .62); // bordas mais escuras
+    luz.addColorStop(0, '#0000'); luz.addColorStop(1, '#00000055');
+    c.fillStyle = luz; c.fillRect(0, 0, w, h);
+  }
+  const quadra = () => { if (!cache) pintarQuadra(); ctx.drawImage(cache, -40, -40); };
+
+  // ---------- efeitos ----------
+  const popup = (x, y, texto, cor, tam = 24) => efeitos.push({ k: 'texto', x, y, texto, cor, tam, em: performance.now(), dura: 900 });
+  const onda = (x, y, cor, r = 70) => efeitos.push({ k: 'onda', x, y, cor, r, em: performance.now(), dura: 450 });
+  function fagulhas(x, y, cores, n, v) {
+    const em = performance.now();
+    for (let i = 0; i < n; i++) { const a = Math.random() * 7, f = v * (.3 + Math.random()); efeitos.push({ k: 'p', x, y, vx: Math.cos(a) * f, vy: Math.sin(a) * f, cor: cores[i % cores.length], r: 3 + Math.random() * 4, em, dura: 450 + Math.random() * 400 }); }
+  }
+  function desenharEfeitos(agora, dt) {
+    efeitos = efeitos.filter(e => agora - e.em < e.dura);
+    for (const e of efeitos) {
+      const t = (agora - e.em) / e.dura;
+      ctx.globalAlpha = 1 - t * t;
+      if (e.k === 'p') { e.x += e.vx * dt; e.y += e.vy * dt; e.vx *= .96; e.vy *= .96; circulo(e.x, e.y, e.r * (1 - t * .5), e.cor); }
+      else if (e.k === 'onda') { ctx.strokeStyle = e.cor; ctx.lineWidth = 6 * (1 - t); ctx.beginPath(); ctx.arc(e.x, e.y, 10 + e.r * t, 0, 7); ctx.stroke(); }
+      else escrever(e.texto, e.x, e.y - t * 60, e.tam * (1 + (1 - t) * .3), e.cor);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function bola(x, y, fogo, viva, vx, vy) {
-    if (viva) for (let i = 1; i < 4; i++) circulo(x - vx * i * 0.018, y - vy * i * 0.018, 11 - i * 2, fogo === 2 ? '#ff2d2d99' : fogo ? '#ff7a0077' : '#fff5');
-    circulo(x + 3, y + 5, 11, '#0004');
-    circulo(x, y, 11, fogo && fogo !== 2 ? '#ff5a1f' : '#ffd60a');
-    ctx.strokeStyle = fogo && fogo !== 2 ? '#ffd60a' : '#d97706'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x - 8, y, 10, -0.8, 0.8); ctx.stroke();
-    circulo(x - 3, y - 4, 3, '#fffc');
+    const quente = fogo && fogo !== 2, giro = (x + y) * 0.06;
+    if (viva) for (let i = 1; i < 5; i++) circulo(x - vx * i * 0.016, y - vy * i * 0.016, 12 - i * 2, fogo === 2 ? '#ff2d2d99' : quente ? '#ff7a0088' : '#fff4');
+    ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(x + 2, y + 10, 11, 5, 0, 0, 7); ctx.fill();
+    if (quente) circulo(x, y, 17, '#ff7a0044');
+    circulo(x, y, 12, quente ? '#ff5a1f' : '#ffd60a');
+    ctx.save(); ctx.translate(x, y); ctx.rotate(giro); ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.clip();
+    ctx.strokeStyle = quente ? '#ffd60a' : '#c2410c'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(-10, 0, 11, -1, 1); ctx.moveTo(-12, 0); ctx.lineTo(12, 0); ctx.stroke(); // costuras
+    ctx.restore();
+    circulo(x - 4, y - 5, 3.5, '#fffc');
+    if (!viva) { ctx.globalAlpha = .35; circulo(x, y, 12, '#5a3a1a'); ctx.globalAlpha = 1; } // parada: não queima mais
   }
 
   function explicar(W, H) {
@@ -150,14 +201,17 @@
     // câmera segue o jogador sem sair da quadra; se couber inteira, fica centralizada
     const eixo = (pos, tamTela, tam) => tam * z <= tamTela ? (tam - tamTela / z) / 2 : Math.max(-20, Math.min(tam + 20 - tamTela / z, pos - tamTela / 2 / z));
     const cx = eixo(meu.x, W, arena.w), cy = eixo(meu.y, H, arena.h);
+    window.centroJogador = [(meu.x - cx) * z, (meu.y - cy) * z]; // o controle mira a partir do jogador
     if (!toque) ang = Math.atan2(mouse.y / z + cy - meu.y, mouse.x / z + cx - meu.x);
     const puxada = estilingue.ler() || final;
     if (puxada) ang = puxada.ang;
     const agora = performance.now(), tempo = agora / 1000;
 
+    const dt = Math.min(.05, (agora - antes) / 1000 || 0); antes = agora;
     ctx.save();
     ctx.scale(z, z);
-    ctx.translate(-cx, -cy);
+    ctx.translate(-cx + (tremor > 0 ? (Math.random() - .5) * tremor : 0), -cy + (tremor > 0 ? (Math.random() - .5) * tremor : 0));
+    tremor = Math.max(0, tremor - dt * 50);
     quadra();
     estado.itens.forEach(([x, y, tipo]) => A.item(ctx, x, y, PODERES[tipo].icone, tempo));
     for (const j of estado.jogadores) {
@@ -166,6 +220,7 @@
       const mira = j.id === eu ? ang : j.ang;
       if (j.id === eu) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(j.x, j.y, 27, 0, 7); ctx.stroke(); }
       if (j.agarra) { ctx.strokeStyle = '#7dff9b'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(j.x, j.y, 30, mira - 1.35, mira + 1.35); ctx.stroke(); }
+      ctx.fillStyle = '#0004'; ctx.beginPath(); ctx.ellipse(j.x, j.y + 16, 22, 10, 0, 0, 7); ctx.fill();
       ctx.globalAlpha = j.fora ? 0.7 : 1;
       A.jogador(ctx, { x: j.x, y: j.y, ang: mira, cor: CORES[j.time], andando: agora - p.andou < 120, tempo, queimada: true });
       ctx.globalAlpha = 1;
@@ -180,22 +235,33 @@
         if (j.carga >= 1 && j.id === eu) escrever('FORTE!', j.x, j.y + 52, 14, '#ff5a4f');
         if (j.id === eu) { ctx.setLineDash([8, 8]); ctx.strokeStyle = '#fff7'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(j.x + Math.cos(mira) * 36, j.y + Math.sin(mira) * 36); ctx.lineTo(j.x + Math.cos(mira) * (150 + 450 * j.carga), j.y + Math.sin(mira) * (150 + 450 * j.carga)); ctx.stroke(); ctx.setLineDash([]); }
       }
-      escrever((j.prox ? PODERES[j.prox].icone : '') + (j.turbo ? '⚡' : '') + j.nome, j.x, j.y - 28, 13);
+      const nome = (j.prox ? PODERES[j.prox].icone : '') + (j.turbo ? '⚡' : '') + j.nome;
+      ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center';
+      const largo = ctx.measureText(nome).width + 12;
+      ctx.fillStyle = CORES[j.time] + 'cc'; ctx.beginPath(); ctx.roundRect(j.x - largo / 2, j.y - 46, largo, 20, 10); ctx.fill();
+      ctx.fillStyle = j.id === eu ? '#ffe14d' : '#fff'; ctx.fillText(nome, j.x, j.y - 31);
     }
     estado.bolas.forEach(([x, y, viva, , fogo, vx, vy]) => bola(x, y, fogo, viva, vx, vy));
+    desenharEfeitos(agora, dt);
     ctx.restore();
 
     const vivos = t => estado.jogadores.filter(j => j.time === t && !j.fora).length;
     const t = Math.ceil(estado.tempo);
-    ctx.fillStyle = '#000b'; ctx.fillRect(W / 2 - 170, 8, 340, 54);
+    ctx.fillStyle = '#000b'; ctx.beginPath(); ctx.roundRect(W / 2 - 170, 8, 340, 54, 14); ctx.fill();
+    ctx.fillStyle = CORES[0]; ctx.fillRect(W / 2 - 170, 14, 5, 42); ctx.fillStyle = CORES[1]; ctx.fillRect(W / 2 + 165, 14, 5, 42);
     escrever(`${estado.placar[0]}  x  ${estado.placar[1]}`, W / 2, 34, 24);
     escrever(`rodadas · ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`, W / 2, 55, 13);
-    escrever('Queime todos da outra quadra. No fim do tempo, vence quem tiver mais gente.', W / 2, 78, 13, '#fff', W - 20);
+    escrever('Queime todos da outra quadra. No fim do tempo, vence quem tiver mais gente.', W / 2, 104, 13, '#fff', W - 20);
+    [0, 1].forEach(time => { // uma bolinha por jogador: cheia = em quadra, vazia = no cemitério
+      const gente = estado.jogadores.filter(j => j.time === time).slice(0, 10), x0 = time ? W / 2 + 160 - gente.length * 13 : W / 2 - 160;
+      ctx.textAlign = time ? 'right' : 'left';
+      gente.forEach((j, i) => { ctx.beginPath(); ctx.arc(x0 + (time ? i * 13 + 6 : i * 13 + 6), 78, 5, 0, 7); ctx.fillStyle = j.fora ? '#0000' : CORES[time]; ctx.strokeStyle = CORES[time]; ctx.lineWidth = 2; ctx.fill(); ctx.stroke(); });
+    });
     escrever(`Azul · ${vivos(0)}`, W / 2 - 112, 42, 18, '#8cb4ff');
     escrever(`${vivos(1)} · Vermelho`, W / 2 + 108, 42, 18, '#ff8a8e');
     avisos = avisos.filter(a => a.ate > agora);
     ctx.textAlign = 'left'; ctx.font = 'bold 14px system-ui'; ctx.fillStyle = '#fff';
-    avisos.forEach((a, i) => ctx.fillText(a.texto, 12, 104 + i * 20));
+    avisos.forEach((a, i) => ctx.fillText(a.texto, 12, 130 + i * 20));
     if (destaque && destaque.ate > agora) escrever(destaque.texto, W / 2, H * 0.24, Math.min(46, W / 16), destaque.cor, W - 20);
     if (meu.fora && estado.espera <= 0 && !estado.pausa) escrever('No cemitério: queime alguém para voltar!', W / 2, celular ? 86 : H - 70, 18, '#ffd60a', W - 20);
     estilingue.desenhar();
@@ -219,11 +285,11 @@
   jogos.queimada = {
     iniciar() {
       if (ativo) return;
-      ativo = true; estado = null; avisos = []; destaque = null; posicoes = {}; agarrar = cliqueRapido = false;
+      ativo = true; efeitos = []; tremor = 0; cache = null; estado = null; avisos = []; destaque = null; posicoes = {}; agarrar = cliqueRapido = false;
       tela.style.display = 'block';
       if (celular) $('agarra').style.display = 'block';
       $('mudo').hidden = false;
-      S.trilha?.(true);
+      S.trilha?.(true, 'quadra');
       timer = setInterval(() => {
         const puxada = estilingue.ler() || final;
         enviar({ t: 'input', ...teclas, tiro: teclas.tiro || cliqueRapido, pega: agarrar, ang, ...(puxada && { tiro: true, ang: puxada.ang, forca: puxada.forca }) });
@@ -240,11 +306,13 @@
         for (const [som, x, y] of m.sons) { // mais baixo quanto mais longe
           const volume = meu ? Math.max(0, 1 - Math.hypot(x - meu.x, y - meu.y) / 1400) : 0;
           if (volume < 0.05) continue;
-          if (som === 'agarrou') S.poder?.();
-          else if (som === 'rebateu') S.escudo?.();
-          else S.disparo?.(som === 'fogo' ? 'canhao' : 'bolha', volume);
+          if (som === 'agarrou') { S.poder?.(); onda(x, y, '#7dff9b'); popup(x, y - 30, 'AGARROU!', '#7dff9b'); }
+          else if (som === 'rebateu') { S.escudo?.(); onda(x, y, '#7fd4ff'); fagulhas(x, y, ['#7fd4ff', '#fff'], 8, 260); popup(x, y - 30, 'DEFENDEU!', '#7fd4ff'); }
+          else { S.disparo?.(som === 'fogo' ? 'canhao' : 'bolha', volume); onda(x, y, som === 'fogo' ? '#ff7a00' : '#ffffffcc', 40); if (som === 'fogo') fagulhas(x, y, ['#ff7a00', '#ffd60a'], 10, 240); }
         }
       } else if (m.t === 'queimou') {
+        const v = estado?.jogadores.find(j => j.id === m.emId);
+        if (v) { fagulhas(v.x, v.y, [CORES[v.time], '#ff7a00', '#ffd60a', '#fff'], 28, 420); onda(v.x, v.y, '#ff7a00', 100); popup(v.x, v.y - 40, 'QUEIMOU!', '#ff6b3d', 30); if (m.emId === eu || m.deId === eu) tremor = m.emId === eu ? 18 : 8; }
         avisos.push({ texto: m.de ? `${m.de} queimou ${m.em}${m.voltou ? ' e voltou!' : ''}` : `${m.em} foi queimado`, ate: agora + 4000 });
         if (m.emId === eu || m.deId === eu) {
           destaque = m.emId === eu

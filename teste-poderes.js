@@ -33,3 +33,15 @@ function mesa() {
 { const m = mesa(); m.sala.espera = 1; m.a.input.tiro = true; m.rodar(0.5); assert.strictEqual(m.sala.tiros.length, 0, 'ninguém atira na contagem'); assert.strictEqual(m.sala.tempo, 100); }
 console.log('poderes e armadilhas OK');
 process.exit(0);
+
+{ // granada: explode depois do pavio, pinta quem está perto e consome uma
+  const { tickTinta, nascer } = require('./server.js');
+  const mk = (id, x) => ({ id, nome: 'J' + id, cor: '#f00', pontos: 0, vida: 3, morto: 0, ef: {}, recarga: 0, x, y: 700, input: { ang: 0 }, frase: 'vacilou', ws: { readyState: 0 } });
+  const sala = { jogo: 'tinta', jogadores: new Map(), tiros: [], disparos: [], itens: [], espera: 0, tempo: 60, extras: {} };
+  const a = mk(1, 1000), b = mk(2, 1250);
+  [a, b].forEach(p => { p.gran = 2; p.granT = 0; sala.jogadores.set(p.id, p); });
+  a.input = { ang: 0, gr: true, dg: 250 };
+  for (let t = 0; t < 2.2; t += 1 / 30) { tickTinta(sala, 1 / 30); a.input.gr = false; }
+  assert.strictEqual(a.gran, 1, 'não gastou granada');
+  assert(b.vida < 3, 'granada não pintou o alvo');
+}

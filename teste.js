@@ -76,6 +76,24 @@ assert.notStrictEqual(h(1), h(2));
   assert.strictEqual(r.status, 0, 'robôs falharam');
 }
 
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-luta.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'luta falhou');
+}
+
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-ar.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'ar falhou');
+}
+
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-ranking.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'ranking falhou');
+}
+
 const PORT = 3457;
 const srv = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT, OFICINA_S: 60 } });
 const cliente = () => new Promise(ok => {

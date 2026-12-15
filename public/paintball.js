@@ -2,17 +2,19 @@
 (() => {
   const teclas = { w: false, a: false, s: false, d: false, tiro: false };
   const mouse = { x: 0, y: 0 };
-  let estado = null, manchas = [], abates = [], ativo = false, ang = 0, timer = null, grito = null, posicoes = {}, ursos = {}, avisoItem = null, contou = 0, final = null;
+  let estado = null, manchas = [], abates = [], ativo = false, ang = 0, timer = null, grito = null, posicoes = {}, ursos = {}, avisoItem = null, contou = 0, final = null, granada = 0, explosoes = [], tremor = 0, antes = 0; // granada: envios que faltam do pulso de lançar
   const chao = document.createElement('canvas'); // cenário pronto, copiado a cada quadro
 
   const MAPA_TECLA = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd' };
   const tecla = v => e => { if (ativo && MAPA_TECLA[e.code]) { teclas[MAPA_TECLA[e.code]] = v; e.preventDefault(); } };
+  addEventListener('keydown', e => { if (ativo && !e.repeat && ['KeyG', 'KeyE', 'KeyQ'].includes(e.code)) granada = 4; });
   addEventListener('keydown', tecla(true));
   addEventListener('keyup', tecla(false));
   // o celular também dispara eventos de mouse; depois do primeiro toque eles são ignorados
   let toque = false;
   addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
-  addEventListener('mousedown', e => { if (ativo && !toque && e.button === 0 && e.target === tela) estilingue.ligado() ? estilingue.comecar(e) : (teclas.tiro = true); });
+  addEventListener('mousedown', e => { if (ativo && !toque && e.button === 0 && e.target === tela) estilingue.ligado() ? estilingue.comecar(e) : (teclas.tiro = true); if (ativo && !toque && e.button === 2 && e.target === tela) granada = 4; });
+  tela.addEventListener('contextmenu', e => { if (ativo) e.preventDefault(); }); // botão direito lança granada
   addEventListener('mouseup', e => {
     if (toque) return;
     teclas.tiro = false;
@@ -70,7 +72,7 @@
 
   // durante a contagem regressiva o jogo explica o que está ligado
   function explicar(W, H) {
-    const linhas = [];
+    const linhas = [['GRANADAS', '#ffd60a'], [`💣 ${toque || celular ? 'Botão 💣' : 'G ou botão direito'} lança até onde você mira`, '#fff'], ['Explode em 1,6 s e pinta quem estiver perto. Parede protege.', '#fff'], ['Cuidado: pinta você também! Ganha 1 a cada 12 s (máx. 3).', '#fff']];
     const bloco = (titulo, lista) => { linhas.push([titulo, '#ffd60a']); Object.values(lista).forEach(d => linhas.push([`${d.icone} ${d.nome}: ${d.desc}`, '#fff'])); };
     if (estado.extras.poderes) bloco('PODERES (pegue no mapa)', A.PODERES);
     if (estado.extras.armadilhas) bloco('ARMADILHAS (círculo vermelho no chão, desvie!)', A.ARMADILHAS);
@@ -82,6 +84,24 @@
     linhas.forEach(([t, cor], i) => { ctx.fillStyle = cor; ctx.fillText(t, W / 2, topo + 108 + i * passo, Math.min(W - 30, 540)); });
   }
 
+  // distância do lançamento: até onde o mouse aponta (no celular, fixo)
+  const distGranada = meu => toque ? 380 : Math.max(120, Math.min(560, Math.hypot(mouse.x / zoomAtual + camX - meu.x, mouse.y / zoomAtual + camY - meu.y)));
+  let zoomAtual = 1, camX = 0, camY = 0;
+
+  function desenharExplosoes(agora, dt) {
+    explosoes = explosoes.filter(e => agora - e.em < 900);
+    for (const e of explosoes) {
+      const t = (agora - e.em) / 900;
+      ctx.globalAlpha = Math.max(0, 1 - t * t);
+      const g = ctx.createRadialGradient(e.x, e.y, 5, e.x, e.y, 150 * Math.min(1, t * 3 + .2));
+      g.addColorStop(0, '#fff'); g.addColorStop(.3, '#ffd60a'); g.addColorStop(.6, e.cor + 'aa'); g.addColorStop(1, e.cor + '00');
+      if (t < .6) { ctx.fillStyle = g; ctx.beginPath(); ctx.arc(e.x, e.y, 150, 0, 7); ctx.fill(); }
+      ctx.strokeStyle = e.cor; ctx.lineWidth = 8 * (1 - t); ctx.beginPath(); ctx.arc(e.x, e.y, 130 * Math.min(1, t * 2.5), 0, 7); ctx.stroke();
+      for (const p of e.gotas) { circulo(e.x + p.dx * Math.min(1, t * 2), e.y + p.dy * Math.min(1, t * 2) + t * t * 60, p.r * (1 - t), e.cor); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function desenhar() {
     if (!ativo) return;
     requestAnimationFrame(desenhar);
@@ -90,8 +110,12 @@
     if (!estado) return;
     const meu = estado.jogadores.find(j => j.id === eu);
     if (!meu) return;
+    const dt = Math.min(.05, (performance.now() - antes) / 1000 || 0); antes = performance.now();
     const z = Math.max(0.6, Math.min(1, H / 650));
-    const cx = meu.x - W / 2 / z, cy = meu.y - H / 2 / z;
+    const sacode = () => tremor > 0 ? (Math.random() - .5) * tremor : 0;
+    const cx = meu.x - W / 2 / z + sacode(), cy = meu.y - H / 2 / z + sacode();
+    tremor = Math.max(0, tremor - dt * 50);
+    zoomAtual = z; camX = cx; camY = cy; window.centroJogador = [W / 2, H / 2];
     if (!toque) ang = Math.atan2(mouse.y / z + cy - meu.y, mouse.x / z + cx - meu.x);
 
     const puxada = estilingue.ler() || final;
@@ -114,6 +138,20 @@
     }
     const tempo = performance.now() / 1000;
     estado.itens.forEach(([x, y, tipo]) => A.PODERES[tipo] ? A.item(ctx, x, y, A.PODERES[tipo].icone, tempo) : A.armadilha(ctx, x, y, tipo, tempo));
+    // alcance da granada (só para mim): onde ela vai parar e o tamanho da explosão
+    if (meu.vida > 0 && meu.gran > 0) {
+      const d = distGranada(meu), gx = meu.x + Math.cos(ang) * d, gy = meu.y + Math.sin(ang) * d;
+      ctx.setLineDash([4, 8]); ctx.strokeStyle = '#ffd60a99'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, 130, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      circulo(gx, gy, 4, '#ffd60acc');
+    }
+    estado.granadas.forEach(([x, y, cor, pavio]) => {
+      circulo(x + 3, y + 5, 11, '#0005');
+      circulo(x, y, 11, '#2d3a2a'); circulo(x - 3, y - 3, 4, '#ffffff33');
+      ctx.fillStyle = '#9aa39a'; ctx.fillRect(x - 4, y - 16, 8, 6); ctx.strokeStyle = '#9aa39a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x + 8, y - 16, 5, 0, 5); ctx.stroke();
+      const pisca = Math.sin(tempo * (6 + 14 * (1.6 - pavio))) > 0;
+      circulo(x, y, 11, cor + (pisca ? 'aa' : '33')); // a cor de quem lançou pisca cada vez mais rápido
+      if (pavio < 0.5) { ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 130 * (1 - pavio * 2) * .25 + 14, 0, 7); ctx.stroke(); }
+    });
     estado.tiros.forEach(([x, y, cor, r, fofo, idade]) => {
       if (fofo) { // o ursinho cresce ao sair do cano e solta corações
         const tam = (r + 8) * Math.min(1, 0.4 + idade * 3);
@@ -150,6 +188,7 @@
         A.urso(ctx, x, j.y, chegou === 1, tempo);
       } else delete ursos[j.id];
     });
+    desenharExplosoes(agora, dt);
     ctx.restore();
 
     // meus poderes e armadilhas, com o tempo que falta
@@ -157,6 +196,7 @@
     if (meu.escudo) meus.push('🛡️');
     ctx.textAlign = 'center'; ctx.font = 'bold 22px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
     const ym = celular ? 80 : H - 100;
+    meus.unshift(`💣 ${meu.gran}`);
     ctx.strokeText(meus.join('   '), W / 2, ym); ctx.fillText(meus.join('   '), W / 2, ym);
     if (avisoItem && avisoItem.ate > agora) { ctx.strokeText(avisoItem.texto, W / 2, H * 0.32); ctx.fillText(avisoItem.texto, W / 2, H * 0.32); }
 
@@ -192,6 +232,7 @@
     Object.keys(teclas).forEach(k => teclas[k] = false);
     estilingue.de = final = null;
     clearInterval(timer);
+    $('granada').style.display = 'none';
     tela.style.display = 'none';
     $('mudo').hidden = true;
     S.trilha?.(false);
@@ -200,7 +241,8 @@
   jogos.tinta = {
     iniciar() {
       if (ativo) return;
-      ativo = true; manchas = []; abates = []; estado = null; ursos = {}; avisoItem = null;
+      ativo = true; granada = 0; explosoes = []; tremor = 0; manchas = []; abates = [];
+      if (celular) $('granada').style.display = 'block'; estado = null; ursos = {}; avisoItem = null;
       tela.style.display = 'block';
       $('mudo').hidden = false;
       S.trilha?.(true);
@@ -208,7 +250,9 @@
       A.fundo(chao.getContext('2d'), arena, paredes);
       timer = setInterval(() => {
         const puxada = estilingue.ler();
-        enviar({ t: 'input', ...teclas, ang: puxada ? puxada.ang : final ? final.ang : ang, tiro: teclas.tiro || !!final });
+        const eu_ = estado?.jogadores.find(j => j.id === eu);
+        enviar({ t: 'input', ...teclas, ang: puxada ? puxada.ang : final ? final.ang : ang, tiro: teclas.tiro || !!final, gr: granada > 0, dg: eu_ ? distGranada(eu_) : 400 });
+        if (granada > 0) granada--;
         if (final && !--final.vezes) final = null;
       }, 1000 / 30);
       desenhar();
@@ -219,6 +263,12 @@
         manchas.push(...m.manchas);
         if (manchas.length > 600) manchas.splice(0, manchas.length - 600);
         const meu = m.jogadores.find(j => j.id === eu);
+        for (const [x, y, cor] of m.explosoes) {
+          explosoes.push({ x, y, cor, em: performance.now(), gotas: Array.from({ length: 14 }, () => { const a = Math.random() * 7, d = 40 + Math.random() * 90; return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, r: 4 + Math.random() * 6 }; }) });
+          const volume = meu ? Math.max(0, 1 - Math.hypot(x - meu.x, y - meu.y) / 1100) : 0;
+          if (volume > 0.03) { S.explosao?.(volume); tremor = Math.max(tremor, 26 * volume); }
+        }
+        for (const [som, x, y] of m.sons) if (som === 'lancou' && meu && Math.hypot(x - meu.x, y - meu.y) < 900) S.flecha?.();
         for (const [dono, som, x, y] of m.disparos) { // tiro dos outros: mais baixo quanto mais longe
           const volume = dono === eu ? 1 : meu ? 0.5 * Math.max(0, 1 - Math.hypot(x - meu.x, y - meu.y) / 900) : 0;
           if (volume > 0.03) som === 'fofinho' ? S.fofo?.() : S.disparo?.(som, volume);
@@ -240,7 +290,7 @@
         grito = { texto: (S.GRITOS[m.frase] || S.GRITOS.vacilou).toUpperCase(), levou: m.levou, ate: performance.now() + 1200 };
         S.grito?.(m.frase);
       } else if (m.t === 'abate') {
-        abates.push({ texto: `${m.de} pintou ${m.em}`, ate: performance.now() + 4000 });
+        abates.push({ texto: !m.de || m.de === m.em ? `${m.em} se explodiu` : `${m.de} pintou ${m.em}`, ate: performance.now() + 4000 });
       } else if (m.t === 'fim') {
         parar();
         $('resTitulo').textContent = 'Fim de partida';

@@ -89,6 +89,13 @@
       for (let i = 0; i < 9; i++) nota(ac, saida, { onda: 'sawtooth', de: 110 - i * 5, ate: 60, em: i * 0.07, dura: 0.16, vol: 0.22 });
       estalo(ac, saida, { dura: 0.8, filtro: 400, vol: 0.5 });
     },
+    explosao(ac, saida, vol = 1) { // estrondo grave com chiado
+      estalo(ac, saida, { dura: 0.7, filtro: 900, vol: 0.9 * vol });
+      nota(ac, saida, { onda: 'sine', de: 160, ate: 30, dura: 0.5, vol: 0.8 * vol });
+      nota(ac, saida, { onda: 'sawtooth', de: 90, ate: 35, dura: 0.4, vol: 0.25 * vol });
+    },
+    sopro(ac, saida, forca = .5) { estalo(ac, saida, { dura: 0.18 + 0.3 * forca, filtro: 1200 + 1500 * forca, vol: 0.3 + 0.3 * forca }); nota(ac, saida, { onda: 'sine', de: 200 + 150 * forca, ate: 90, dura: 0.2, vol: 0.1 }); },
+    queda(ac, saida) { nota(ac, saida, { onda: 'sine', de: 900, ate: 120, dura: 0.75, vol: 0.18 }); nota(ac, saida, { onda: 'triangle', de: 450, ate: 60, em: 0.05, dura: 0.7, vol: 0.12 }); },
     estouro(ac, saida) { estalo(ac, saida, { dura: 0.12, filtro: 5000, vol: 0.7 }); nota(ac, saida, { onda: 'sine', de: 600, ate: 90, dura: 0.07, vol: 0.3 }); },
     flecha(ac, saida) { nota(ac, saida, { onda: 'triangle', de: 420, ate: 140, dura: 0.12, vol: 0.25 }); estalo(ac, saida, { em: 0.02, dura: 0.18, filtro: 2200, vol: 0.25 }); },
     campeao(ac, saida) { // fanfarra: dó mi sol dó... sol DÓ
@@ -135,6 +142,38 @@
     return () => { clearInterval(relogio); zumbido.forEach(o => o.stop()); vol.disconnect(); };
   }
 
+  // trilha animada de quadra: batida leve, baixo saltitante e melodia curta em escala maior. Devolve como parar.
+  function trilhaQuadra(ac, saida) {
+    const mestre = ac.createGain(); mestre.gain.value = 0.5; mestre.connect(saida);
+    const ruido = ac.createBuffer(1, ac.sampleRate / 4, ac.sampleRate);
+    ruido.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
+    const chiado = (dura, freq, vol) => {
+      const f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createBufferSource();
+      f.type = 'highpass'; f.frequency.value = freq; o.buffer = ruido;
+      g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dura);
+      o.connect(f).connect(g).connect(mestre); o.start(); o.stop(ac.currentTime + dura);
+    };
+    const baixo = [0, 0, 7, 0, 5, 5, 7, 4], melodia = [0, 4, 7, 9, 7, 4, 2, 4, 0, 2, 4, 7, 9, 12, 9, 7]; // semitons
+    const RAIZ = 110;
+    let p = 0;
+    const tocar = () => {
+      const i = p % 16, compasso = p / 16 | 0;
+      if (i % 4 === 0) nota(ac, mestre, { onda: 'sine', de: 120, ate: 45, dura: 0.16, vol: 0.5 });          // bumbo
+      if (i === 4 || i === 12) chiado(0.1, 1800, 0.22);                                                      // caixa
+      if (i % 2 === 1) chiado(0.035, 7000, 0.07);                                                            // chimbal
+      if (i % 2 === 0) { const t = RAIZ * 2 ** (baixo[i / 2] / 12); nota(ac, mestre, { onda: 'triangle', de: t, ate: t, dura: 0.2, vol: 0.28 }); }
+      if (compasso % 2 && i % 2 === 0 || !(compasso % 2) && [0, 3, 6, 10, 12].includes(i)) {
+        const t = RAIZ * 4 * 2 ** (melodia[i] / 12);
+        nota(ac, mestre, { onda: 'sine', de: t, ate: t * .995, dura: 0.22, vol: 0.12 });
+        nota(ac, mestre, { onda: 'sine', de: t * 3, ate: t * 3, dura: 0.07, vol: 0.03 }); // brilho de marimba
+      }
+      p++;
+    };
+    tocar();
+    const relogio = setInterval(tocar, 125);
+    return () => { clearInterval(relogio); mestre.disconnect(); };
+  }
+
   const S = { TIMBRES, EFEITOS, DISPAROS, GRITOS, criar, criarTrilha: trilha };
   if (typeof window.AudioContext === 'function') {
     let ac, tocar, mestre, mudo = false;
@@ -157,13 +196,13 @@
     addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 
     S.tocar = e => tocar && tocar(e);
-    for (const nome in EFEITOS) S[nome] = () => ac && EFEITOS[nome](ac, mestre);
-    let pararTrilha, querTrilha = false;
+    for (const nome in EFEITOS) S[nome] = vol => ac && EFEITOS[nome](ac, mestre, vol);
+    let pararTrilha, querTrilha = false, tocando = '';
     const cuidarTrilha = () => {
-      if (querTrilha && ac && !pararTrilha) pararTrilha = trilha(ac, mestre);
-      else if (!querTrilha && pararTrilha) { pararTrilha(); pararTrilha = null; }
+      if (pararTrilha && (!querTrilha || tocando !== querTrilha)) { pararTrilha(); pararTrilha = null; }
+      if (querTrilha && ac && !pararTrilha) { pararTrilha = (querTrilha === 'quadra' ? trilhaQuadra : trilha)(ac, mestre); tocando = querTrilha; }
     };
-    S.trilha = v => { querTrilha = v; cuidarTrilha(); };
+    S.trilha = (v, tipo = 'suspense') => { querTrilha = v && tipo; cuidarTrilha(); }; // tipo: 'suspense' ou 'quadra'
     addEventListener('pointerdown', cuidarTrilha); // se o áudio só foi liberado depois
     addEventListener('keydown', cuidarTrilha);
     S.disparo = (nome, volume = 1) => ac && !mudo && (DISPAROS[nome] || DISPAROS.classico)[1](ac, mestre, volume);

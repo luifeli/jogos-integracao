@@ -1,0 +1,61 @@
+// Regras da Guerra de Ar: sopro empurra, borda derruba, tabuleiro encolhe, bots terminam partidas.
+const assert = require('assert');
+const Ar = require('./ar.js');
+
+function sala(n, nivel) {
+  const s = { jogadores: new Map() };
+  for (let id = 1; id <= n; id++) s.jogadores.set(id, { id, nome: 'J' + id, cor: '#fff', pontos: 0, input: { ang: 0 }, ...(nivel ? { nivel } : {}) });
+  Ar.comecar(s, { rodadas: 1 });
+  return s;
+}
+const passar = (s, seg) => { for (let t = 0; t < seg; t += 1 / 30) Ar.tick(s, 1 / 30, () => {}); };
+const luta = s => { s.fase = 'luta'; s.espera = 0; };
+
+{ // sopro empurra o adversário na direção da mira, sem tirar vida (não existe vida)
+  const s = sala(2); luta(s);
+  const [a, b] = [s.jogadores.get(1).ar, s.jogadores.get(2).ar];
+  Object.assign(a, { x: 700, y: 500, ang: 0 }); Object.assign(b, { x: 800, y: 500 });
+  Ar.soprar(s, s.jogadores.get(1), 1);
+  assert(b.vx > 400, 'empurrão fraco ' + b.vx);
+  assert(a.vx < 0, 'sem coice');
+  const c = sala(2); luta(c);
+  Object.assign(c.jogadores.get(1).ar, { x: 700, y: 500, ang: Math.PI }); Object.assign(c.jogadores.get(2).ar, { x: 800, y: 500 });
+  Ar.soprar(c, c.jogadores.get(1), 1);
+  assert.strictEqual(c.jogadores.get(2).ar.vx, 0, 'empurrou quem estava atrás');
+}
+{ // empurrado para além da borda: cai, o último que empurrou ganha o ponto e a rodada
+  const s = sala(2); luta(s);
+  const p1 = s.jogadores.get(1), p2 = s.jogadores.get(2);
+  Object.assign(p1.ar, { x: s.raio + 640, y: 500, ang: 0 }); Object.assign(p2.ar, { x: s.raio + 740, y: 500 });
+  p1.ar.x = 800 + s.raio - 80; p2.ar.x = 800 + s.raio - 20; p1.ar.y = p2.ar.y = 500;
+  p1.input = { ang: 0, tiro: true }; passar(s, 1); p1.input = { ang: 0, tiro: false }; passar(s, 1.5);
+  assert(!p2.ar.vivo, 'não caiu');
+  assert.strictEqual(p1.pontos, 1 + 3, 'ponto do K.O. + rodada');
+  assert.strictEqual(s.fase, 'fimRodada');
+}
+{ // o tabuleiro encolhe quando gente cai e não cresce
+  assert(Ar.raioPara(8, 0) > Ar.raioPara(3, 0));
+  const s = sala(6); luta(s); const r0 = s.raio;
+  [...s.jogadores.values()].slice(2).forEach(p => { p.ar.cai = 1; p.ar.vivo = false; });
+  passar(s, 5);
+  assert(s.raio < r0, 'não encolheu');
+}
+{ // bots terminam partidas de verdade, de 2 e de 8
+  for (const n of [2, 8]) {
+    const s = sala(n, 'medio'); let t = 0;
+    while (s.estado === 'jogando' && t < 400) { Ar.tick(s, 1 / 30, () => {}); t += 1 / 30; }
+    assert.strictEqual(s.estado, 'fim', `partida de ${n} não terminou`);
+    console.log(`ar: ${n} bots terminaram em ${t.toFixed(0)}s`);
+  }
+  const vit = { facil: 0, dificil: 0 };
+  for (let i = 0; i < 20; i++) {
+    const s = { jogadores: new Map([[1, { id: 1, nome: 'F', cor: '#f', pontos: 0, input: {}, nivel: 'facil' }], [2, { id: 2, nome: 'D', cor: '#f', pontos: 0, input: {}, nivel: 'dificil' }]]) };
+    Ar.comecar(s, { rodadas: 1 }); let t = 0;
+    while (s.estado === 'jogando' && t < 400) { Ar.tick(s, 1 / 30, () => {}); t += 1 / 30; }
+    const [f, d] = [s.jogadores.get(1).pontos, s.jogadores.get(2).pontos];
+    if (f !== d) vit[f > d ? 'facil' : 'dificil']++;
+  }
+  console.log('ar fácil x difícil:', vit);
+  assert(vit.dificil > vit.facil, 'difícil deveria vencer mais');
+}
+console.log('ar OK');

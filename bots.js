@@ -5,9 +5,9 @@ const NOMES = ['Zeca', 'Bia', 'Tonho', 'Juju', 'Maguila', 'Nina', 'Pipoca'];
 // Guerra de Tinta: erro = pontaria (radianos), reacao = segundos até atirar em quem apareceu, alcance = até onde atira
 // Morro Acima: vmax = velocidade que o bot se permite, distraido = segura o acelerador no ar (capota)
 const NIVEIS = {
-  facil:   { erro: 0.28, reacao: 0.9,  alcance: 420, vmax: 260, distraido: 0.3 },
-  medio:   { erro: 0.13, reacao: 0.45, alcance: 550, vmax: 360, distraido: 0.1 },
-  dificil: { erro: 0.04, reacao: 0.2,  alcance: 700, vmax: 900, distraido: 0 },
+  facil:   { granada: 0.05, erro: 0.28, reacao: 0.9,  alcance: 420, vmax: 260, distraido: 0.3 },
+  medio:   { granada: 0.12, erro: 0.13, reacao: 0.45, alcance: 550, vmax: 360, distraido: 0.1 },
+  dificil: { granada: 0.25, erro: 0.04, reacao: 0.2,  alcance: 700, vmax: 900, distraido: 0 },
 };
 
 // ---------- Guerra de Tinta: decide as "teclas" do bot ----------
@@ -23,12 +23,14 @@ function pensar(sala, p, dt, { naParede, temVisao, arena }) {
     c.desvio = (Math.random() - 0.5) * 2 * n.erro;
   }
 
+  p.input.gr = false;
   let rumo;
   if (alvo) { // vê alguém: chega perto, anda de lado e atira
     c.mirando += dt;
     const direcao = Math.atan2(alvo.y - p.y, alvo.x - p.x);
     p.input.ang = direcao + c.desvio;
     p.input.tiro = c.mirando >= n.reacao;
+    if (p.gran > 0 && dist(alvo) > 200 && dist(alvo) < 480 && Math.random() < dt * n.granada) { p.input.gr = true; p.input.dg = dist(alvo); }
     rumo = direcao + (dist(alvo) > 260 ? c.lado * 0.5 : dist(alvo) < 150 ? Math.PI : c.lado * Math.PI / 2);
   } else { // passeia: vai atrás de um poder ou de um ponto qualquer
     c.mirando = 0;
