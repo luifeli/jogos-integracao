@@ -11,7 +11,7 @@ const TIPOS = {
 };
 const NOMES_TIPO = Object.keys(TIPOS);
 // bots: erro de pontaria (radianos) e segundos entre um tiro e outro
-const NIVEIS = { facil: { erro: 0.13, cada: 2.4 }, medio: { erro: 0.06, cada: 1.5 }, dificil: { erro: 0.015, cada: 0.9 } };
+const NIVEIS = { facil: { erro: 0.24, cada: 3.2 }, medio: { erro: 0.1, cada: 2 }, dificil: { erro: 0.03, cada: 1.1 } };
 
 const VEL_ARQUEIRO = 330; // o arqueiro anda de lado no chão (A/D ou setas)
 const posArco = sala => id => sala.jogadores.get(id)?.ax ?? CEU.w / 2;
@@ -76,7 +76,7 @@ function pensarBot(sala, p, dt, x) {
   const alvos = sala.baloes.filter(b => b.tipo !== 'bomba' && b.y > 250 && b.y < 720);
   if (!alvos.length) return;
   alvos.sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
-  const b = alvos.find(a => a.tipo === 'dourado') || alvos[Math.random() * Math.min(3, alvos.length) | 0];
+  const b = (p.nivel !== 'facil' && alvos.find(a => a.tipo === 'dourado')) || alvos[Math.random() * Math.min(3, alvos.length) | 0]; // só o fácil não procura o dourado
   const forca = 0.75, v = velFlecha(forca), lento = sala.lento > 0 ? 0.35 : 1;
   let t = 0.3, ang = -Math.PI / 2;
   for (let i = 0; i < 6; i++) {

@@ -7,7 +7,9 @@ const G = 2200, VEL = 280, PULO = 920, PULO_COM_BANANA = 860, ESPERA_S = 4;
 const PODERES = ['casca', 'coco', 'mola', 'grito', 'escudo'];
 const ESCUDO_S = 5;
 const MOLA_S = 6, PULO_MOLA = 1300;
-const NIVEIS = { facil: { cada: .45, erra: .25 }, medio: { cada: .25, erra: .1 }, dificil: { cada: .12, erra: .02 } };
+const Hum = require('./humano.js');
+const NIVEIS = { facil: { cada: .6, erra: .38 }, medio: { cada: .32, erra: .14 }, dificil: { cada: .12, erra: .02 } };
+const ACERTA = { facil: .45, medio: .8, dificil: 1 }; // chance de dar a porrada quando está ao alcance do dono
 
 // a árvore é sempre a mesma (gerador fixo), assim todo mundo vê o mesmo caminho
 const PLAT = (() => {
@@ -204,8 +206,10 @@ function pensar(sala, p, dt) {
     if (o) { const dx = m.x - o.mk.x; if (Math.abs(dx) < 220) { d[dx > 0 ? 'd' : 'a'] = true; if (m.chao && Math.random() < .3) d.w = true; } }
     return;
   }
+  const h = Hum.nivel(p), hc = p.hum ||= {};
+  if (dd && !Hum.percebe(hc, dd.id, n.cada, h.reacao)) return; // acabou de trocar o dono da banana: demora a perceber
   const dx = meta.x - m.x, dy = meta.y - m.y;
-  if (dd && Math.abs(dy) < 50 && dx * m.f >= -10 && dx * m.f < 80 && Math.abs(dx) < 80) d.tiro = true; // perto do dono: porrada
+  if (dd && Math.abs(dy) < 50 && dx * m.f >= -10 && dx * m.f < 80 && Math.abs(dx) < 80 && Math.random() < (ACERTA[p.nivel] ?? .8)) d.tiro = true; // perto do dono: porrada
   if (Math.abs(dy) < 50) { if (Math.abs(dx) > 30) d[dx > 0 ? 'd' : 'a'] = true; return; }
   if (dy > 0) { // meta embaixo: anda para o lado dela e desce
     d.s = m.chao; if (Math.abs(dx) > 30) d[dx > 0 ? 'd' : 'a'] = true; return;

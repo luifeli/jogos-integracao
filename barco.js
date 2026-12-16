@@ -11,6 +11,7 @@ const BORDA = 40; // margem do mar até o limite do mundo
 const stats = n => ({
   hp: 100 + 25 * n, dano: 14 + 4 * n, alcance: 500 + 30 * n, vmax: 190 + 12 * n, giro: 2 + 0.15 * n, raio: 22 * (1 + 0.1 * n), cd: 0.9 - 0.04 * n,
 });
+const Hum = require('./humano.js');
 const NIVEIS = { // erro: pontaria (rad); cada: segundos entre tiros
   facil:   { erro: .30, cada: 1.8 },
   medio:   { erro: .14, cada: 1.2 },
@@ -87,8 +88,9 @@ function ferir(sala, alvo, dano, autor) {
 function pensar(sala, p, dt) {
   const a = p.bt, n = NIVEIS[p.nivel] || NIVEIS.medio, i = p.input, b = p.bot ||= { jit: 0, jitT: 0, espera: 1 };
   Object.assign(i, { w: false, a: false, s: false, d: false, tiro: false });
-  const s = stats(a.n);
+  const s = stats(a.n), h = Hum.nivel(p);
   const inimigos = vivos(sala).filter(o => o !== p);
+  const bobeando = Hum.distraido(b, dt, h); // bobeou: segue reto, sem atirar
   if ((b.jitT -= dt) <= 0) { b.jitT = .6; b.jit = (Math.random() - .5) * 2 * n.erro; }
   const alvo = inimigos.sort((x, y) => Math.hypot(x.bt.x - a.x, x.bt.y - a.y) - Math.hypot(y.bt.x - a.x, y.bt.y - a.y))[0];
   // rumo: perto de alvo, gira em volta (lado do canhão); sem alvo, vai ao centro
@@ -98,10 +100,12 @@ function pensar(sala, p, dt) {
     const k = d > quer ? 1 : -.2; // longe: aproxima; muito perto: afasta um pouco
     gx = dx / d * k + (-dy / d) * .8; gy = dy / d * k + (dx / d) * .8;
     const t = d / BALA_V; // mira na frente: onde o alvo vai estar
-    const px = alvo.bt.x + alvo.bt.vx * t, py = alvo.bt.y + alvo.bt.vy * t;
-    i.ang = Math.atan2(py - a.y, px - a.x) + b.jit;
-    if (d < s.alcance * .95 && a.cd <= 0) { i.tiro = true; }
-  } else i.ang = a.ang;
+    const px = alvo.bt.x + alvo.bt.vx * t * h.preve, py = alvo.bt.y + alvo.bt.vy * t * h.preve; // fácil mira onde você está, difícil onde vai estar
+    i.ang = Hum.mirar(b, Math.atan2(py - a.y, px - a.x) + b.jit, dt, h.giro);
+    const ve = Hum.percebe(b, alvo.id, dt, h.reacao), apontado = Math.abs(Hum.dif(a.tor, i.ang)) < .3;
+    b.espera -= dt;
+    if (d < s.alcance * .95 * h.alc && a.cd <= 0 && ve && apontado && b.espera <= 0 && !bobeando) { i.tiro = true; b.espera = n.cada * (.6 + Math.random() * .8); }
+  } else { Hum.semAlvo(b); i.ang = a.ang; }
   // evita ilhas, bordas e a tempestade
   for (const il of ILHAS) {
     const dx = a.x - il.x, dy = a.y - il.y, d = Math.hypot(dx, dy), lim = il.r + s.raio + 110;
@@ -111,7 +115,7 @@ function pensar(sala, p, dt) {
   if (Math.hypot(a.x - CX, a.y - CY) > raioTempestade(sala) - 100) { gx = CX - a.x; gy = CY - a.y; }
   const rumo = Math.atan2(gy, gx), dif = Math.atan2(Math.sin(rumo - a.ang), Math.cos(rumo - a.ang));
   if (dif > .12) i.d = true; else if (dif < -.12) i.a = true;
-  if (Math.abs(dif) < 1.3) i.w = true;
+  if (Math.abs(dif) < 1.3 && Hum.passo(b, dt, h.vel)) i.w = true;
 }
 
 // ---------- passo ----------

@@ -1,5 +1,6 @@
 // Jogadores controlados pelo servidor, para treinar. Usam as mesmas regras dos jogadores de verdade.
 const F = require('./public/fisica.js');
+const Hum = require('./humano.js');
 
 const NOMES = ['Zeca', 'Bia', 'Tonho', 'Juju', 'Maguila', 'Nina', 'Pipoca'];
 // Guerra de Tinta: erro = pontaria (radianos), reacao = segundos até atirar em quem apareceu, alcance = até onde atira
@@ -12,10 +13,11 @@ const NIVEIS = {
 
 // ---------- Guerra de Tinta: decide as "teclas" do bot ----------
 function pensar(sala, p, dt, { naParede, temVisao, arena }) {
-  const n = NIVEIS[p.nivel], c = p.cabeca ||= { mirando: 0, lado: 1, troca: 0, destino: null, pausa: 0 };
+  const n = NIVEIS[p.nivel], h = Hum.nivel(p), c = p.cabeca ||= { mirando: 0, lado: 1, troca: 0, destino: null, pausa: 0 };
   const dist = o => Math.hypot(o.x - p.x, o.y - p.y);
   const alvo = [...sala.jogadores.values()].filter(o => o !== p && o.vida > 0 && !(sala.extras?.times && o.time === p.time)).sort((a, b) => dist(a) - dist(b))
-    .find(o => dist(o) < n.alcance && temVisao(p, o));
+    .find(o => dist(o) < n.alcance * h.alc && temVisao(p, o));
+  const bobeando = Hum.distraido(c, dt, h); // de vez em quando para, olha para o lado e não ataca
 
   if ((c.troca -= dt) <= 0) { // de tempos em tempos muda o lado do desvio e a pontaria erra diferente
     c.troca = 0.5 + Math.random();
@@ -28,8 +30,8 @@ function pensar(sala, p, dt, { naParede, temVisao, arena }) {
   if (alvo) { // vê alguém: chega perto, anda de lado e atira
     c.mirando += dt;
     const direcao = Math.atan2(alvo.y - p.y, alvo.x - p.x);
-    p.input.ang = direcao + c.desvio;
-    p.input.tiro = c.mirando >= n.reacao;
+    p.input.ang = Hum.mirar(c, direcao + c.desvio, dt, h.giro); // a mira gira devagar
+    p.input.tiro = c.mirando >= n.reacao && !bobeando && Hum.rajada(c, dt, h.rajada);
     if (p.gran > 0 && dist(alvo) > 200 && dist(alvo) < 480 && Math.random() < dt * n.granada) { p.input.gr = true; p.input.dg = dist(alvo); }
     rumo = direcao + (dist(alvo) > 260 ? c.lado * 0.5 : dist(alvo) < 150 ? Math.PI : c.lado * Math.PI / 2);
   } else { // passeia: vai atrás de um poder ou de um ponto qualquer
@@ -43,20 +45,22 @@ function pensar(sala, p, dt, { naParede, temVisao, arena }) {
       c.pausa = 0;
     }
     rumo = Math.atan2(c.destino.y - p.y, c.destino.x - p.x);
-    p.input.ang = rumo;
+    p.input.ang = Hum.mirar(c, rumo, dt, h.giro);
   }
 
   // contorna obstáculos: tenta o rumo desejado e vai abrindo o ângulo até achar caminho livre
   const livre = [0, 0.8, 1.6, 2.4].flatMap(a => [a * c.lado, -a * c.lado]).map(a => rumo + a)
     .find(a => !naParede(p.x + Math.cos(a) * 45, p.y + Math.sin(a) * 45, 17));
   const x = livre === undefined ? 0 : Math.cos(livre), y = livre === undefined ? 0 : Math.sin(livre);
-  Object.assign(p.input, { w: y < -0.38, s: y > 0.38, a: x < -0.38, d: x > 0.38 });
+  const anda = !bobeando && Hum.passo(c, dt, h.vel);
+  Object.assign(p.input, { w: anda && y < -0.38, s: anda && y > 0.38, a: anda && x < -0.38, d: anda && x > 0.38 });
 }
 
 // ---------- Bola Queimada ----------
 const AGARRA = { facil: 0.05, medio: 0.15, dificil: 0.35 }; // chance de tentar agarrar em vez de desviar
 function queimada(sala, p, dt, quadra) {
-  const n = NIVEIS[p.nivel], c = p.cabeca ||= { segurando: 0, alvoForca: 0, visto: '', agarrar: false, destino: null, pausa: 0, desvio: 0 };
+  const n = NIVEIS[p.nivel], h = Hum.nivel(p), c = p.cabeca ||= { segurando: 0, alvoForca: 0, visto: '', agarrar: false, destino: null, pausa: 0, desvio: 0 };
+  const bobeando = Hum.distraido(c, dt, h);
   const dist = o => Math.hypot(o.x - p.x, o.y - p.y);
   const perto = l => l.sort((a, b) => dist(a) - dist(b))[0];
   const meio = quadra.w / 2;
@@ -74,8 +78,9 @@ function queimada(sala, p, dt, quadra) {
   const minha = sala.bolas.find(b => b.dono === p.id);
   if (vindo) { // decide uma vez por arremesso: agarra ou desvia
     const chave = vindo.id + ':' + vindo.lance;
-    if (c.visto !== chave) { c.visto = chave; c.agarrar = !vindo.fogo && !vindo.forte && Math.random() < AGARRA[p.nivel]; c.sobe = Math.random() < 0.5 ? 1 : -1; }
-    if (c.agarrar) {
+    if (c.visto !== chave) { c.visto = chave; c.nota = Math.random() < h.esquiva; c.agarrar = !vindo.fogo && !vindo.forte && Math.random() < AGARRA[p.nivel]; c.sobe = Math.random() < 0.5 ? 1 : -1; }
+    if (!c.nota) { /* não viu a bola: leva na cara */ }
+    else if (c.agarrar) {
       i.ang = Math.atan2(-vindo.vy, -vindo.vx);
       i.pega = dist(vindo) < 140;
     } else {
@@ -90,7 +95,7 @@ function queimada(sala, p, dt, quadra) {
       i.ang = Math.atan2(alvo.y - p.y, alvo.x - p.x) + c.desvio;
       if (!p.fora && dist(alvo) > 420) rumo = i.ang; // chega perto da linha
     }
-    i.tiro = !!alvo && c.segurando > n.reacao && p.carga < c.alvoForca;
+    i.tiro = !!alvo && c.segurando > n.reacao && p.carga < c.alvoForca && !bobeando;
   }
   if (!minha) { c.segurando = 0; c.alvoForca = 0; i.tiro = false; }
 
@@ -106,8 +111,9 @@ function queimada(sala, p, dt, quadra) {
     if (rumo !== null) i.ang = rumo;
   }
 
-  const x = rumo === null ? 0 : Math.cos(rumo), y = rumo === null ? 0 : Math.sin(rumo);
-  Object.assign(i, { w: y < -0.38, s: y > 0.38, a: x < -0.38, d: x > 0.38 });
+  if (Number.isFinite(i.ang)) i.ang = Hum.mirar(c, i.ang, dt, h.giro);
+  const x = rumo === null ? 0 : Math.cos(rumo), y = rumo === null ? 0 : Math.sin(rumo), anda = !bobeando && (vindo || Hum.passo(c, dt, h.vel)); // desviar de bola não é lento
+  Object.assign(i, { w: anda && y < -0.38, s: anda && y > 0.38, a: anda && x < -0.38, d: anda && x > 0.38 });
 }
 
 // ---------- Morro Acima: dirige o carro do bot ----------

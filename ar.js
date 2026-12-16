@@ -9,6 +9,7 @@ const raioPara = (emJogo, t) => {
   return base * Math.max(0.4, Math.pow(0.88, Math.floor(t / 10))); // a cada 10 s o tabuleiro encolhe um degrau (12%), mesmo sem ninguém cair
 };
 const PODERES = ['forte', 'ancora', 'grande', 'rajada', 'duplo'], PODER_S = 8; // grande/rajada/duplo duram PODER_S segundos
+const Hum = require('./humano.js');
 const NIVEIS = { // erro: pontaria (rad); carga: força máxima que ele junta; cada: segundos entre sopros
   facil:   { erro: .35, carga: .4, cada: 1.6 },
   medio:   { erro: .18, carga: .7, cada: 1.1 },
@@ -70,10 +71,11 @@ function soprar(sala, p, forca) {
 
 // ---------- bots ----------
 function pensar(sala, p, dt) {
-  const a = p.ar, n = NIVEIS[p.nivel] || NIVEIS.medio, i = p.input, b = p.bot ||= { carregando: false, alvo: .5, espera: .5, jit: 0, jitT: 0 };
+  const a = p.ar, n = NIVEIS[p.nivel] || NIVEIS.medio, h = Hum.nivel(p), i = p.input, b = p.bot ||= { carregando: false, alvo: .5, espera: .5, jit: 0, jitT: 0 };
   Object.assign(i, { w: false, a: false, s: false, d: false, tiro: false });
   const inimigos = emJogo(sala).filter(o => o !== p);
   if (!inimigos.length) return;
+  if (Hum.distraido(b, dt, h)) { b.carregando = false; return; } // bobeou: fica parado e solta o sopro
   const dc = o => Math.hypot(o.ar.x - CX, o.ar.y - CY), dm = o => Math.hypot(o.ar.x - a.x, o.ar.y - a.y);
   const alvo = inimigos.sort((x, y) => (dc(y) - dm(y) * .3) - (dc(x) - dm(x) * .3))[0]; // quem está perto da borda e de mim
   if ((b.jitT -= dt) <= 0) { b.jitT = .5; b.jit = (Math.random() - .5) * 2 * n.erro; }
@@ -85,10 +87,11 @@ function pensar(sala, p, dt) {
     gx = alvo.ar.x - ux / u * 130; gy = alvo.ar.y - uy / u * 130;
   }
   const mx = gx - a.x, my = gy - a.y;
-  if (Math.hypot(mx, my) > 30) Object.assign(i, { a: mx < -12, d: mx > 12, w: my < -12, s: my > 12 });
-  i.ang = Math.atan2(alvo.ar.y - a.y, alvo.ar.x - a.x) + b.jit;
+  if (Math.hypot(mx, my) > 30 && Hum.passo(b, dt, h.vel)) Object.assign(i, { a: mx < -12, d: mx > 12, w: my < -12, s: my > 12 });
+  i.ang = Hum.mirar(b, Math.atan2(alvo.ar.y - a.y, alvo.ar.x - a.x) + b.jit, dt, h.giro);
+  const ve = Hum.percebe(b, alvo.id, dt, h.reacao); // demora para reagir a um alvo novo
   if (!b.carregando) {
-    if ((b.espera -= dt) <= 0 && dm(alvo) < 360) { b.carregando = true; b.alvo = .25 + Math.random() * .75 * n.carga; }
+    if ((b.espera -= dt) <= 0 && ve && dm(alvo) < 360 * h.alc) { b.carregando = true; b.alvo = .25 + Math.random() * .75 * n.carga; }
   } else if (a.carga >= b.alvo) { b.carregando = false; b.espera = n.cada * (.6 + Math.random() * .8); }
   else i.tiro = true;
 }
