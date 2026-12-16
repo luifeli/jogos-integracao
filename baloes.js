@@ -13,10 +13,8 @@ const NOMES_TIPO = Object.keys(TIPOS);
 // bots: erro de pontaria (radianos) e segundos entre um tiro e outro
 const NIVEIS = { facil: { erro: 0.13, cada: 2.4 }, medio: { erro: 0.06, cada: 1.5 }, dificil: { erro: 0.015, cada: 0.9 } };
 
-const posArco = sala => {
-  const ids = [...sala.jogadores.keys()];
-  return id => CEU.w * (ids.indexOf(id) + 1) / (ids.length + 1);
-};
+const VEL_ARQUEIRO = 330; // o arqueiro anda de lado no chão (A/D ou setas)
+const posArco = sala => id => sala.jogadores.get(id)?.ax ?? CEU.w / 2;
 
 // m: { segundos: 60|90|120, especiais, vento }
 function comecar(sala, m) {
@@ -28,7 +26,8 @@ function comecar(sala, m) {
   sala.comVento = !!m.vento;
   sala.vento = 0; sala.trocaVento = 0; sala.lento = 0; sala.proximoBalao = 0;
   sala.baloes = []; sala.flechas = []; sala.sons = []; sala.estouros = [];
-  sala.jogadores.forEach(p => { p.recarga = 0; p.arco = -Math.PI / 2; p.estourados = 0; });
+  const n = sala.jogadores.size; let i = 0;
+  sala.jogadores.forEach(p => { p.recarga = 0; p.arco = -Math.PI / 2; p.estourados = 0; p.ax = CEU.w * (++i) / (n + 1); p.dir = 0; });
 }
 
 function novoBalao(sala, y = CEU.h + 60) {
@@ -109,6 +108,7 @@ function simular(sala, dt) {
   const x = posArco(sala);
   sala.jogadores.forEach(p => {
     p.recarga -= dt;
+    if (p.dir) p.ax = Math.max(50, Math.min(CEU.w - 50, p.ax + p.dir * VEL_ARQUEIRO * dt));
     if (p.nivel) pensarBot(sala, p, dt, x(p.id));
   });
 

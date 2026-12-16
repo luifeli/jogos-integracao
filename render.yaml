@@ -1,0 +1,82 @@
+services:
+  - type: web
+    name: jogos-hub
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: HUB
+        value: "1"
+  - type: web
+    name: jogos-tinta
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: tinta
+  - type: web
+    name: jogos-queimada
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: queimada
+  - type: web
+    name: jogos-baloes
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: baloes
+  - type: web
+    name: jogos-luta
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: luta
+  - type: web
+    name: jogos-ar
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: ar
+  - type: web
+    name: jogos-robos
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: robos
+  - type: web
+    name: jogos-corrida
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: corrida
+  - type: web
+    name: jogos-macaco
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: macaco

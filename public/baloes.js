@@ -44,6 +44,16 @@
     recarga = performance.now() + 700;
     enviar({ t: 'flecha', ang: tiro.ang, forca: tiro.forca });
   }
+  // andar de lado: A/D ou setas
+  const andar = new Set(); let dirEnviada = 0;
+  function andou() {
+    const dir = (andar.has('d') ? 1 : 0) - (andar.has('e') ? 1 : 0);
+    if (dir !== dirEnviada) { dirEnviada = dir; enviar({ t: 'mov', dir }); }
+  }
+  const LADO = { a: 'e', arrowleft: 'e', d: 'd', arrowright: 'd' };
+  addEventListener('keydown', e => { const k = LADO[e.key.toLowerCase()]; if (ativo && k && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') { e.preventDefault(); andar.add(k); andou(); } });
+  addEventListener('keyup', e => { const k = LADO[e.key.toLowerCase()]; if (k) { andar.delete(k); if (ativo) andou(); } });
+  addEventListener('blur', () => { andar.clear(); if (ativo) andou(); });
   tela.addEventListener('pointerup', soltar);
   tela.addEventListener('pointercancel', () => { estilingue.de = null; apertou = 0; });
 
@@ -232,7 +242,7 @@
       const largo = Math.min(W - 20, 600);
       caixa(W / 2 - largo / 2, H / 2 - 115, largo, 235, 20, '#000b');
       escrever(Math.ceil(estado.espera), W / 2, H / 2 - 45, 64, '#ffe14d');
-      [toque || celular ? 'Arraste para trás e solte para atirar.' : estilingue.ligado() ? 'Clique, puxe para trás e solte.' : 'Mire com o mouse, segure para dar força e solte.',
+      [toque || celular ? 'Arraste para trás e solte para atirar.' : estilingue.ligado() ? 'Clique, puxe para trás e solte.' : 'A/D anda de lado. Mire com o mouse, segure para dar força e solte.',
         'A flecha leva um tempo: atire onde o balão vai estar.', '★ vale 5 · 💣 tira 3 · ⏳ deixa tudo lento', 'Dois balões na mesma flecha dão bônus.']
         .forEach((l, i) => escrever(l, W / 2, H / 2 + i * 28, Math.min(18, W / 34), '#fff', W - 30));
     }
@@ -246,7 +256,7 @@
   }
 
   jogos.baloes = {
-    iniciar() {
+    iniciar() { andar.clear(); dirEnviada = 0;
       if (ativo) return;
       ativo = true; estado = null; textos = []; pedacos = []; rastros = []; apertou = 0; recarga = 0; tremor = 0; clarao = 0; paisagem.width = 0;
       tela.style.display = 'block';

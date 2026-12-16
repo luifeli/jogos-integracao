@@ -94,6 +94,12 @@ assert.notStrictEqual(h(1), h(2));
   assert.strictEqual(r.status, 0, 'ranking falhou');
 }
 
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, ['teste-macaco.js'], { cwd: __dirname, stdio: 'inherit' });
+  assert.strictEqual(r.status, 0, 'macaco falhou');
+}
+
 const PORT = 3457;
 const srv = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT, OFICINA_S: 60 } });
 const cliente = () => new Promise(ok => {

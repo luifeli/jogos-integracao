@@ -10,16 +10,36 @@ const Q = require('./queimada.js');
 const B = require('./baloes.js');
 const Luta = require('./luta.js');
 const Ar = require('./ar.js');
+const Macaco = require('./macaco.js');
 const Ranking = require('./ranking.js');
 const Robos = require('./robos.js');
 const M = require('./public/robos-motor.js');
-const REGRAS = { queimada: Q, baloes: B, robos: Robos, luta: Luta, ar: Ar }; // jogos com regras em módulo próprio
+const REGRAS = { queimada: Q, baloes: B, robos: Robos, luta: Luta, ar: Ar, macaco: Macaco }; // jogos com regras em módulo próprio
 
 const PORT = process.env.PORT || 3000;
 const OFICINA_S = Number(process.env.OFICINA_S) || 30; // tempo para upgrade entre fases
-const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js', '/luta.js': 'luta.js', '/controle.js': 'controle.js', '/ar.js': 'ar.js' };
+const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js', '/luta.js': 'luta.js', '/controle.js': 'controle.js', '/ar.js': 'ar.js', '/macaco.js': 'macaco.js' };
+
+// cada jogo tem seu endereço (/luta, /macaco...). JOGOS=luta,macaco liga só esses jogos neste servidor
+const TODOS = ['tinta', 'queimada', 'baloes', 'luta', 'ar', 'robos', 'corrida', 'macaco'];
+const ATIVOS = process.env.JOGOS ? process.env.JOGOS.split(',').map(x => x.trim()).filter(x => TODOS.includes(x)) : TODOS;
+
+// HUB=1: este servidor só mostra a página com o link de cada jogo (cada um roda em seu próprio servidor).
+// Endereço padrão: https://jogos-<jogo>.onrender.com; troque com JOGO_URLS='{"luta":"https://..."}'
+const URLS = Object.fromEntries(TODOS.map(j => [j, `https://jogos-${j}.onrender.com`]));
+try { Object.assign(URLS, JSON.parse(process.env.JOGO_URLS || '{}')); } catch { console.log('JOGO_URLS inválido'); }
 
 const server = http.createServer((req, res) => {
+  const [caminho, busca = ''] = req.url.split('?');
+  if (process.env.HUB) {
+    if (caminho === '/jogos.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ urls: URLS })); }
+    if (caminho !== '/') { res.writeHead(404); return res.end('404'); }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return fs.createReadStream(path.join(__dirname, 'public', 'hub.html')).pipe(res);
+  }
+  const slug = caminho.replace(/^\/|\/$/g, '');
+  if (caminho === '/jogos.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ativos: ATIVOS })); }
+  if (ATIVOS.includes(slug) && caminho !== '/' + slug) { res.writeHead(301, { Location: '/' + slug + (busca ? '?' + busca : '') }); return res.end(); } // /luta/ vira /luta (os scripts são relativos)
+  if (ATIVOS.includes(slug)) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return fs.createReadStream(path.join(__dirname, 'public', 'index.html')).pipe(res); }
   if (req.url === '/ranking') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(Ranking.tudo())); }
   if (req.url === '/salas') {
     const abertas = [...salas.values()].filter(s => s.publica && s.jogadores.size < 32).map(s => ({ codigo: s.codigo, jogo: s.jogo, estado: s.estado, n: s.jogadores.size, dono: s.jogadores.get(s.dono)?.nome || '' }));
@@ -393,6 +413,10 @@ function comecar(sala, m) {
     if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
     Ar.comecar(sala, m);
     lobby(sala);
+  } else if (sala.jogo === 'macaco') {
+    if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
+    Macaco.comecar(sala, m);
+    lobby(sala);
   } else if (sala.jogo === 'luta') {
     if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
     Luta.comecar(sala, m);
@@ -433,7 +457,9 @@ wss.on('connection', ws => {
         let codigo;
         do codigo = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
         while (salas.has(codigo));
-        s = { codigo, jogo: ['corrida', 'queimada', 'baloes', 'robos', 'luta', 'ar'].includes(m.jogo) ? m.jogo : 'tinta', estado: 'lobby', publica: m.publica === true, dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
+        const jogo = TODOS.includes(m.jogo) ? m.jogo : 'tinta';
+        if (!ATIVOS.includes(jogo)) return enviar(p, { t: 'erro', msg: 'Esse jogo não está disponível neste servidor' });
+        s = { codigo, jogo, estado: 'lobby', publica: m.publica === true, dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
         salas.set(codigo, s);
       } else {
         s = salas.get(String(m.codigo || '').toUpperCase());
@@ -467,6 +493,7 @@ wss.on('connection', ws => {
       if (m.t === 'tec') Luta.tecla(sala, p, m.k, m.v);
     } else if (sala.jogo === 'baloes') {
       if (m.t === 'flecha' && Number.isFinite(m.ang) && Number.isFinite(m.forca)) B.atirar(sala, p, m.ang, m.forca);
+      else if (m.t === 'mov' && (m.dir === -1 || m.dir === 0 || m.dir === 1)) p.dir = m.dir;
     } else if (sala.jogo === 'queimada' && sala.estado !== 'jogando') {
       if (m.t === 'time' && (m.v === 0 || m.v === 1)) { p.time = m.v; lobby(sala); }
       else if (m.t === 'sortear' && dono) {

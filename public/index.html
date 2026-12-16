@@ -172,6 +172,7 @@
     #barra { bottom: 4px; }
     #barra button { font-size: 11px; padding: 5px 9px; }
   }
+#links { margin: 14px 0 0; font-size: 12px; opacity: .8; } #links a { color: inherit; }
 #abertas { margin-top: 14px; } #abertas h3 { margin: 0 0 6px; font-size: 14px; }
 #salasAbertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 #salasAbertas li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,.07); font-size: 13px; }
@@ -193,11 +194,13 @@
     <button class="jogo" data-criar="baloes"><canvas id="arteBaloes" width="480" height="240"></canvas><span><b>Arco e Balão</b><small>Calcule a subida e acerte os balões com o arco</small><em>Criar sala →</em><i class="top" data-top="baloes"></i></span></button>
     <button class="jogo" data-criar="luta"><canvas id="arteLuta" width="480" height="240"></canvas><span><b>Luta de Palitos</b><small>Kung fu de boneco de palito: combos e golpes especiais</small><em>Criar sala →</em><i class="top" data-top="luta"></i></span></button>
     <button class="jogo" data-criar="ar"><canvas id="arteAr" width="480" height="240"></canvas><span><b>Guerra de Ar</b><small>Sopre os outros para fora do tabuleiro, que encolhe a cada queda</small><em>Criar sala →</em><i class="top" data-top="ar"></i></span></button>
+    <button class="jogo" data-criar="macaco"><canvas id="arteMacaco" width="480" height="240"></canvas><span><b>Macacos na Árvore</b><small>Suba a árvore, pegue a banana e segure! Os outros vão tentar roubar</small><em>Criar sala →</em><i class="top" data-top="macaco"></i></span></button>
     <button class="jogo" data-criar="robos"><canvas id="arteRobos" width="480" height="240"></canvas><span><b>Arena de Robôs</b><small>Programe seu robô com blocos e veja quem vence</small><em>Criar sala →</em><i class="top" data-top="robos"></i></span></button>
     <button class="jogo" data-criar="corrida"><canvas id="arteCorrida" width="480" height="240"></canvas><span><b>Morro Acima</b><small>Corrida em morros com giros e upgrades</small><em>Criar sala →</em><i class="top" data-top="corrida"></i></span></button>
   </div>
   <div class="entrar"><input id="codigo" placeholder="CÓDIGO" maxlength="4" autocomplete="off"><button id="entrar">Entrar na sala</button></div>
   <p id="erro"></p>
+  <p id="links" hidden></p>
 </div>
 
 <div class="painel" id="lobby" hidden>
@@ -239,6 +242,9 @@
         <div id="opLuta">
           <label class="campo">Rodadas<select id="rodadas"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
           <label class="campo">Tempo de cada rodada<select id="duracaoL"><option value="60">1 minuto</option><option value="90" selected>1 minuto e meio</option><option value="120">2 minutos</option></select></label>
+        </div>
+        <div id="opMacaco">
+          <label class="campo">Duração<select id="duracaoM"><option value="90">1 minuto e meio</option><option value="120" selected>2 minutos</option><option value="180">3 minutos</option></select></label>
         </div>
         <div id="opAr">
           <label class="campo">Rodadas<select id="rodadasAr"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
@@ -331,7 +337,20 @@ const telaCheia = async () => {
   try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {}
 };
 
-const TITULOS = { corrida: 'Morro Acima', queimada: 'Bola Queimada', tinta: 'Guerra de Tinta', baloes: 'Arco e Balão', robos: 'Arena de Robôs', luta: 'Luta de Palitos', ar: 'Guerra de Ar' };
+const TITULOS = { corrida: 'Morro Acima', queimada: 'Bola Queimada', tinta: 'Guerra de Tinta', baloes: 'Arco e Balão', robos: 'Arena de Robôs', luta: 'Luta de Palitos', ar: 'Guerra de Ar', macaco: 'Macacos na Árvore' };
+// endereço próprio de cada jogo (/luta, /macaco...): mostra só aquele jogo. O servidor diz quais jogos estão ligados.
+const SLUG = location.pathname.replace(/^\/|\/$/g, '');
+let unico = null;
+fetch('/jogos.json').then(r => r.json()).then(({ ativos }) => {
+  unico = ativos.length === 1 ? ativos[0] : ativos.includes(SLUG) ? SLUG : null;
+  document.querySelectorAll('[data-criar]').forEach(b => { b.hidden = !ativos.includes(b.dataset.criar) || (unico && b.dataset.criar !== unico); });
+  if (unico) { document.querySelector('#menu h1').textContent = TITULOS[unico]; $('sub').textContent = 'Crie uma sala e passe o código ou o link para a equipe.'; document.title = TITULOS[unico]; }
+  else if (ativos.length > 1) {
+    $('links').hidden = false;
+    $('links').replaceChildren('Links diretos de cada jogo: ', ...ativos.flatMap((j, i) => { const a = document.createElement('a'); a.href = '/' + j; a.textContent = TITULOS[j]; return i ? [' · ', a] : [a]; }));
+  }
+  carregarSalas();
+}).catch(() => {});
 let ranking = {}; // melhores pontuações de cada jogo, vindas do servidor
 let rede = '', ws, eu = 0, sala = null, arena, paredes, fases = [];
 const jogos = {}; // preenchido por paintball.js e corrida.js
@@ -367,7 +386,7 @@ $('entrar').onclick = () => { telaCheia(); conectar({ t: 'entrar', codigo: $('co
 async function carregarSalas() {
   if (sala || $('menu').hidden) return;
   try {
-    const l = await (await fetch('/salas')).json();
+    const l = (await (await fetch('/salas')).json()).filter(s => !unico || s.jogo === unico);
     if (!l.length) { const v = document.createElement('li'); v.textContent = 'Nenhuma sala pública agora. Crie uma abaixo e escolha 🌐 Pública.'; return $('salasAbertas').replaceChildren(v); }
     $('salasAbertas').replaceChildren(...l.map(s => {
       const li = document.createElement('li'), b = document.createElement('button');
@@ -432,7 +451,7 @@ function atualizarSala(s) {
   desenharTop();
   $('cod').textContent = s.codigo;
   const local = ['localhost', '127.0.0.1'].includes(location.hostname); // esse endereço só funciona neste computador
-  $('link').value = `${local && rede ? rede : location.origin}/?sala=${s.codigo}`;
+  $('link').value = `${local && rede ? rede : location.origin}/${s.jogo}?sala=${s.codigo}`;
   $('lista').replaceChildren();
   $('conta').textContent = `Jogadores · ${s.jogadores.length}`;
   s.jogadores.forEach(j => {
@@ -463,18 +482,21 @@ function atualizarSala(s) {
   $('opRobos').hidden = !robos;
   const luta = s.jogo === 'luta';
   $('opLuta').hidden = !luta;
-  const ar = s.jogo === 'ar';
+  const ar = s.jogo === 'ar', macaco = s.jogo === 'macaco';
   $('opAr').hidden = !ar;
-  $('estilo').hidden = corrida || robos || luta || ar;
+  $('opMacaco').hidden = !macaco;
+  $('estilo').hidden = corrida || robos || luta || ar || macaco;
   if (!corrida && !anterior) enviarEstilo();
-  $('ajuda').textContent = ar
+  $('ajuda').textContent = macaco
+    ? (celular ? 'Esquerdo anda e pula (arraste para cima). Lado direito: toque embaixo bate, em cima usa o poder. Fique com a banana: 1 ponto por segundo!' : 'A/D anda · W, ↑ ou Espaço pula · S desce do galho · clique (ou J) dá porrada · E, Shift ou botão direito usa o poder. Pegue a banana no topo e segure: 1 ponto por segundo. Bata em quem está com ela para roubar (+2). Pegue as caixas ? (casca, coco, super pulo, grito). Cuidado com os cocos!')
+    : ar
     ? (celular ? 'Esquerdo anda. Direito: segure para carregar o sopro e solte para soprar. Empurre todos para fora do tabuleiro!' : 'WASD anda. Mire com o mouse, segure o clique para carregar e solte para soprar. O sopro só empurra: jogue todos para fora do tabuleiro, que encolhe a cada queda.')
     : luta
     ? 'Teclado: A D andam, W pula, S agacha, J soco, K chute, L defende. Todos têm os mesmos golpes: quem emenda combos e digita as sequências especiais bate mais forte (veja a lista na tela).'
     : robos
     ? 'Monte a sequência de movimentos do seu robô com blocos, teste no treino e veja a batalha. 3 batalhas, com ajuste entre elas.'
     : baloes
-    ? (celular ? 'Arraste para trás e solte para atirar. A flecha leva um tempo: atire onde o balão vai estar.' : 'Mire com o mouse, segure para dar força e solte (ou escolha estilingue). Atire onde o balão vai estar.')
+    ? (celular ? 'Arraste para trás e solte para atirar. A flecha leva um tempo: atire onde o balão vai estar.' : 'A/D ou setas andam de lado. Mire com o mouse, segure para dar força e solte (ou escolha estilingue). Atire onde o balão vai estar.')
     : queimada
     ? (celular ? 'Polegar esquerdo anda. Arraste o direito para mirar e solte para arremessar. AGARRAR na hora certa pega a bola.' : 'Mover: WASD. Mirar: mouse. Segure o clique até a barra ficar vermelha (arremesso forte, não dá para agarrar) e solte. Espaço agarra.')
     : celular
@@ -623,7 +645,7 @@ $('sair').onclick = () => {
   location.href = location.pathname; // sem o ?sala= do convite
 };
 try { $('nome').value = sessionStorage.getItem('nome') || ''; } catch {}
-$('comecar').onclick = () => enviar(sala.jogo === 'ar' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadasAr').value } : sala.jogo === 'luta' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadas').value, segundos: +$('duracaoL').value } : sala.jogo === 'robos' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, montagem: +$('montagem').value } : sala.jogo === 'baloes' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoB').value, especiais: $('especiais').checked, vento: $('vento').checked } : sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
+$('comecar').onclick = () => enviar(sala.jogo === 'macaco' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoM').value } : sala.jogo === 'ar' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadasAr').value } : sala.jogo === 'luta' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadas').value, segundos: +$('duracaoL').value } : sala.jogo === 'robos' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, montagem: +$('montagem').value } : sala.jogo === 'baloes' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoB').value, especiais: $('especiais').checked, vento: $('vento').checked } : sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
 
 const desenharFases = () => {
   $('fases').replaceChildren();
@@ -644,6 +666,7 @@ desenharFases();
 <script src="baloes.js"></script>
 <script src="luta.js"></script>
 <script src="ar.js"></script>
+<script src="macaco.js"></script>
 <script src="robos-motor.js"></script>
 <script src="robos.js"></script>
 <script src="controle.js"></script>

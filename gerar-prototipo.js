@@ -76,6 +76,8 @@ html = trocar(html, 'data-criar="robos"', 'data-criar="robos" hidden');
 html = trocar(html, 'data-criar="luta"', 'data-criar="luta" hidden');
 html = trocar(html, 'data-criar="ar"', 'data-criar="ar" hidden');
 html = trocar(html, '<script src="ar.js"></script>\n', '');
+html = trocar(html, 'data-criar="macaco"', 'data-criar="macaco" hidden');
+html = trocar(html, '<script src="macaco.js"></script>\n', '');
 html = trocar(html, '<script src="luta.js"></script>\n', '');
 html = trocar(html, '<script src="robos-motor.js"></script>\n', '');
 html = trocar(html, '<script src="robos.js"></script>\n', '');
