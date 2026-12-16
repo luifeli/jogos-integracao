@@ -3,7 +3,7 @@
   const BARRA = 62;
   const teclas = { w: false, a: false, s: false, d: false, tiro: false, pega: false };
   const ICONE = { casca: '🍌', coco: '🥥', mola: '🦘', grito: '📢', escudo: '🛡️' }, NOME_PODER = { casca: 'CASCA', coco: 'COCO', mola: 'SUPER PULO', grito: 'GRITO', escudo: 'ESCUDO' };
-  let estado = null, ativo = false, timer = null, antes = 0, camY = 0, tremor = 0, suaves = new Map(), camPronta = false, pops = [], faiscas = [], toque = false, ultimaBanana = 0;
+  let estado = null, ativo = false, timer = null, antes = 0, camY = 0, tremor = 0, suaves = new Map(), camPronta = false, pops = [], faiscas = [], toque = false, ultimaBanana = 0, duracao = 0;
   const analogico = { id: null, ox: 0, oy: 0 };
 
   const MAPA = { KeyW: 'w', ArrowUp: 'w', Space: 'w', KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd', KeyS: 's', ArrowDown: 's', KeyJ: 'tiro', KeyK: 'tiro', KeyE: 'pega', ShiftLeft: 'pega', ShiftRight: 'pega', KeyL: 'pega' };
@@ -230,12 +230,22 @@
       const y = 32 + i * lh;
       ctx.fillStyle = o.cor; ctx.beginPath(); ctx.arc(TW - 204, y - 5, 5, 0, 7); ctx.fill();
       ctx.textAlign = 'left'; ctx.fillStyle = o.id === eu ? '#ffe14d' : '#fff'; ctx.font = '700 14px system-ui';
-      ctx.fillText(`${b.dono === o.id ? '🍌 ' : ''}${o.nome}`, TW - 194, y, 120);
+      ctx.fillText(`${i === 0 ? '👑' : ''}${b.dono === o.id ? '🍌' : ''} ${o.nome}`, TW - 194, y, 120);
       ctx.textAlign = 'right'; ctx.fillText(String(o.pontos), bx, y);
     });
-    // tempo
-    const m = Math.floor(estado.tempo / 60), s = Math.floor(estado.tempo % 60);
-    escrever(`${m}:${String(s).padStart(2, '0')}`, TW / 2, 40, 34, estado.tempo < 15 ? '#ff6b5f' : '#fff');
+    // tempo: relógio grande com barra que esvazia, e quem está ganhando logo abaixo
+    duracao = Math.max(duracao, estado.tempo);
+    const m = Math.floor(estado.tempo / 60), s = Math.floor(estado.tempo % 60), urgente = estado.tempo < 15, pulso = urgente ? 1 + Math.sin(performance.now() / 120) * .08 : 1;
+    const lw = 150, lx = TW / 2 - lw / 2;
+    ctx.fillStyle = '#000a'; ctx.beginPath(); ctx.roundRect(lx, 6, lw, 62, 16); ctx.fill();
+    ctx.fillStyle = urgente ? '#ff6b5f' : '#ffd23f'; ctx.fillRect(lx + 14, 56, (lw - 28) * Math.max(0, estado.tempo / (duracao || 1)), 5);
+    escrever(`${m}:${String(s).padStart(2, '0')}`, TW / 2, 44, 42 * pulso, urgente ? '#ff6b5f' : '#fff');
+    const lider = ordem[0], empate = ordem[1] && ordem[1].pontos === lider.pontos;
+    if (lider && estado.espera <= 0) {
+      const euLider = lider.id === eu && !empate, falta = j ? lider.pontos - j.pontos : 0;
+      const msg = empate ? `👑 Empate em ${lider.pontos} pts` : euLider ? `👑 Você está ganhando! (${lider.pontos} pts)` : `👑 ${lider.nome} lidera (${lider.pontos} pts)${j ? ` · faltam ${falta + 1}` : ''}`;
+      escrever(msg, TW / 2, 90, 18, euLider ? '#7dff7a' : '#ffe14d', TW - 260);
+    }
     // altímetro: onde cada macaco está na árvore e onde está a banana
     const ax = 22, ay = 70, ah = Math.min(300, TH - BARRA - 150), alt = y => ay + ah * (y / mundo.h);
     ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.roundRect(ax - 9, ay - 12, 18, ah + 24, 9); ctx.fill();
@@ -243,7 +253,7 @@
     ctx.font = '16px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🍌', ax + 22, alt(b.y) + 6);
     // seta para a banana quando ela está fora da tela
     const camTopo = camY, camFim = camY + H;
-    if (b.y < camTopo - 20 || b.y > camFim + 20) escrever(`🍌 ${b.y < camTopo ? '▲' : '▼'}`, TW / 2, b.y < camTopo ? 90 : TH - BARRA - 20, 26, '#ffe14d');
+    if (b.y < camTopo - 20 || b.y > camFim + 20) escrever(`🍌 ${b.y < camTopo ? '▲' : '▼'}`, TW / 2, b.y < camTopo ? 125 : TH - BARRA - 20, 26, '#ffe14d');
     // contagem e instruções
     if (estado.espera > 0) {
       const largo = Math.min(TW - 20, 600), alto = 260;
@@ -269,7 +279,7 @@
   jogos.macaco = {
     iniciar() {
       if (ativo) return;
-      ativo = true; estado = null; suaves = new Map(); pops = []; faiscas = []; camY = 0; camPronta = false; tremor = 0; toque = false;
+      ativo = true; estado = null; suaves = new Map(); pops = []; faiscas = []; camY = 0; camPronta = false; tremor = 0; toque = false; duracao = 0;
       tela.style.display = 'block'; $('mudo').hidden = false;
       antes = performance.now();
       timer = setInterval(() => enviar({ t: 'input', ...teclas }), 1000 / 30);

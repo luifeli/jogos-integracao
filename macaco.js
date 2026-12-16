@@ -23,10 +23,10 @@ const PLAT = (() => {
 const SOLO = { x0: -60, x1: W + 60, y: CHAO_Y };
 const TODAS = [SOLO, ...PLAT];
 
-// m: { segundos: 90|120|180 }
+// m: { segundos: 45|60|90|120|180 }
 function comecar(sala, m) {
   sala.estado = 'jogando';
-  sala.duracao = [90, 120, 180].includes(m.segundos) ? m.segundos : 120;
+  sala.duracao = [45, 60, 90, 120, 180].includes(m.segundos) ? m.segundos : 120;
   sala.tempo = sala.duracao; sala.espera = ESPERA_S;
   sala.banana = { x: 600, y: TOPO - 34, vx: 0, vy: 0, dono: 0, trava: 0 };
   sala.cocos = []; sala.proximoCoco = 5; sala.ev = [];
