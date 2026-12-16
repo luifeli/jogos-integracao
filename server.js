@@ -21,6 +21,10 @@ const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 
 
 const server = http.createServer((req, res) => {
   if (req.url === '/ranking') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(Ranking.tudo())); }
+  if (req.url === '/salas') {
+    const abertas = [...salas.values()].filter(s => s.publica && s.jogadores.size < 32).map(s => ({ codigo: s.codigo, jogo: s.jogo, estado: s.estado, n: s.jogadores.size, dono: s.jogadores.get(s.dono)?.nome || '' }));
+    res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(abertas));
+  }
   const nome = ARQUIVOS[req.url.split('?')[0]];
   if (!nome) { res.writeHead(404); return res.end('404'); }
   res.writeHead(200, { 'Content-Type': (nome.endsWith('.js') ? 'text/javascript' : 'text/html') + '; charset=utf-8' });
@@ -34,7 +38,7 @@ const enviar = (p, msg) => { if (p.ws.readyState === 1) p.ws.send(JSON.stringify
 const todos = (sala, msg) => sala.jogadores.forEach(p => enviar(p, msg));
 const publico = p => ({ bot: !!p.nivel, id: p.id, nome: p.nome, cor: p.cor, veiculo: p.veiculo, time: p.time, pontos: p.pontos, up: p.up, creditos: p.creditos, pronto: !!p.pronto });
 const lobby = sala => todos(sala, {
-  t: 'sala', codigo: sala.codigo, jogo: sala.jogo, fixo: sala.fixo, estado: sala.estado, dono: sala.dono,
+  t: 'sala', codigo: sala.codigo, publica: sala.publica, jogo: sala.jogo, fixo: sala.fixo, estado: sala.estado, dono: sala.dono,
   jogadores: [...sala.jogadores.values()].map(publico),
 });
 
@@ -429,7 +433,7 @@ wss.on('connection', ws => {
         let codigo;
         do codigo = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
         while (salas.has(codigo));
-        s = { codigo, jogo: ['corrida', 'queimada', 'baloes', 'robos', 'luta', 'ar'].includes(m.jogo) ? m.jogo : 'tinta', estado: 'lobby', dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
+        s = { codigo, jogo: ['corrida', 'queimada', 'baloes', 'robos', 'luta', 'ar'].includes(m.jogo) ? m.jogo : 'tinta', estado: 'lobby', publica: m.publica === true, dono: p.id, jogadores: new Map(), tiros: [], disparos: [], itens: [] };
         salas.set(codigo, s);
       } else {
         s = salas.get(String(m.codigo || '').toUpperCase());

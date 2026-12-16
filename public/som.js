@@ -71,6 +71,10 @@
   }
 
   const EFEITOS = {
+    pancada(ac, saida, v = .7) { // soco/chute: baque grave + estalo seco, mais forte com o dano
+      nota(ac, saida, { onda: 'sine', de: 220, ate: 45, dura: 0.12, vol: 0.5 * v });
+      estalo(ac, saida, { dura: 0.07, filtro: 3500, vol: 0.45 * v });
+    },
     capotar(ac, saida) { // pancada, lataria e um segundo baque
       nota(ac, saida, { onda: 'sine', de: 140, ate: 35, dura: 0.35, vol: 0.6 });
       estalo(ac, saida, { dura: 0.45, filtro: 2500, vol: 0.5 });

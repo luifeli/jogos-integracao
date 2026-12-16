@@ -1,9 +1,9 @@
 // Regras da Luta de Palitos (roda no servidor): todos usam os mesmos golpes,
 // mas quem encadeia (combos) e digita sequências (especiais) bate mais forte.
 const ARENA = { w: 1600, h: 700 };
-const CHAO = 600, G = 3000, PULO = 1000, VEL = 400, ALTURA = 95; // luta de rua: tudo rápido
-const FLIP = { dura: .6, vel: 420 }; // mortal: pula e aperta uma seta; no giro dá para chutar ou socar
-const DASH = { tempo: .18, vel: 1000, janela: .25 }, PULO2 = 820;
+const CHAO = 600, G = 3400, PULO = 1280, VEL = 500, ALTURA = 95; // luta de rua: tudo rápido
+const FLIP = { dura: .72, vel: 420 }; // mortal: pula e aperta uma seta; no giro dá para chutar ou socar
+const DASH = { tempo: .18, vel: 1150, janela: .25 };
 const ESPERA_S = 4, FIM_RODADA_S = 4;
 
 // golpes: golpes = instantes (s) em que o golpe encosta; alcance em px; stun = tempo do adversário sem agir
@@ -23,10 +23,15 @@ const GOLPES = {
   flipSoco: { dura: .5, golpes: [.12, .24], alcance: 95, dano: 5, stun: .4, knock: 180, zona: 'medio', ar: true, flip: true },
   flipChute:{ dura: .5, golpes: [.1, .24], alcance: 105, dano: 7, stun: .45, knock: 240, zona: 'medio', ar: true, flip: true, derruba: true },
   furia:    { dura: 1.7, golpes: [.3, .45, .6, .75, .9, 1.05, 1.2, 1.4], alcance: 115, dano: 4, danoFinal: 10, stun: .4, knock: 60, zona: 'medio', lanca: 700, especial: true, custo: 100, invenc: 1.7, avanca: 70 },
+  // do GIF de referência: voadora de corpo inteiro e arremesso por cima do ombro
+  mergulho: { dura: .55, golpes: [.1, .22], alcance: 120, dano: 11, stun: .5, knock: 420, zona: 'medio', derruba: true, especial: true, custo: 25, avanca: 520 },
+  fatality: { dura: 2.6, golpes: [], alcance: 0, especial: true, custo: 0 }, // só animação: o vencedor finaliza o derrotado
+  arremesso:{ dura: .6, golpes: [.18], alcance: 75, dano: 12, stun: .5, knock: 330, zona: 'medio', derruba: true, lanca: 650, joga: true, especial: true, custo: 20 },
 };
 // golpes mais rápidos: encurta os tempos (o dano continua o mesmo)
 for (const g of Object.values(GOLPES)) {
-  g.dura *= .72; g.golpes = g.golpes.map(t => t * .72); if (g.proj) g.proj *= .72; if (g.invenc) g.invenc *= .72;
+  if (g.dura > 2) continue; // fatality
+  g.dura *= .62; g.golpes = g.golpes.map(t => t * .62); if (g.proj) g.proj *= .62; if (g.invenc) g.invenc *= .62; g.knock *= 1.3;
   g.stun *= .85; if (g.avanca) g.avanca *= 1.3;
   g.alcance *= .85;
 }
@@ -57,6 +62,7 @@ function comecar(sala, m) {
 
 function novaRodada(sala) {
   sala.rodada++;
+  sala.fat = null;
   sala.fase = 'espera';
   sala.espera = ESPERA_S;
   sala.tempo = sala.duracao;
@@ -78,6 +84,11 @@ const maisPerto = (sala, p) => vivos(sala).filter(o => o !== p).sort((a, b) => M
 
 // ---------- entrada: o que a pessoa digitou ----------
 function tecla(sala, p, k, v) {
+  if (k === 'esp') { // especial pedido direto (mouse: duplo clique, segurar, os dois botões)
+    const m = GOLPES[v];
+    if (sala.fase === 'luta' && p.l && m?.especial && v !== 'fatality' && v !== 'mortal') tentar(sala, p, v);
+    return;
+  }
   if (sala.fase !== 'luta' || !p.l || !TECLAS.includes(k)) return;
   const l = p.l;
   if (k in l.tec) l.tec[k] = !!v;
@@ -89,7 +100,6 @@ function tecla(sala, p, k, v) {
       if (l.tec.d !== l.tec.e) comecarFlip(l, l.tec.d ? 'd' : 'e');
     }
     if ((k === 'e' || k === 'd') && l.y < CHAO - 15 && l.estado === 'livre' && !l.atq) comecarFlip(l, k); // seta no ar
-    if (k === 'c' && l.y < CHAO - 20 && !l.duplo && l.estado === 'livre' && !l.atq) { l.duplo = true; l.vy = -PULO2; } // segundo pulo no ar
     if ((k === 'e' || k === 'd') && l.estado === 'livre' && !l.atq && l.y >= CHAO) { // toque duplo na seta: arrancada (para trás, esquiva)
       if (l.ultDir.c === k && sala.relogio - l.ultDir.t < DASH.janela) { l.dash = DASH.tempo; l.dashDir = k === 'd' ? 1 : -1; if (l.dashDir !== l.face) l.inv = DASH.tempo; }
       l.ultDir = { c: k, t: sala.relogio };
@@ -113,8 +123,8 @@ function escolher(sala, l, k) {
   if (k === 'chute' && tem('BC', 'mortal')) return 'mortal';
   if (l.flip) return k === 'soco' ? 'flipSoco' : 'flipChute';
   if (l.y < CHAO) return k === 'soco' ? 'socoAr' : 'voadora';
-  if (k === 'soco') return tem('BB', 'furia') || tem('FBF', 'dragao') || tem('BF', 'onda') || (l.tec.b ? 'gancho' : 'soco');
-  return tem('BT', 'giro') || (l.tec.b ? 'rasteira' : 'chute');
+  if (k === 'soco') return tem('BB', 'furia') || tem('FBF', 'dragao') || tem('BF', 'onda') || tem('BT', 'arremesso') || (l.tec.b ? 'gancho' : 'soco');
+  return tem('BF', 'mergulho') || tem('BT', 'giro') || (l.tec.b ? 'rasteira' : 'chute');
 }
 
 function tentar(sala, p, nome) {
@@ -141,7 +151,7 @@ function golpe(sala, p, nome, i) {
     const e = o.l;
     if (o === p || e.estado === 'morto' || e.inv > 0) continue;
     const dx = (e.x - l.x) * l.face;
-    if (dx < -25 || dx > m.alcance || Math.abs(e.y - l.y) > (m.ar || m.qualquer ? 150 : 100)) continue;
+    if (dx < -25 || dx > m.alcance || Math.abs(e.y - l.y) > (m.ar || m.qualquer ? 230 : 100)) continue;
     if (m.zona === 'baixo' && e.y < CHAO - 5) continue; // rasteira passa por baixo de quem pulou
     if (m.zona === 'alto' && e.agachado) continue;      // soco alto passa por cima de quem abaixou
     if (machucar(sala, p, o, nome, m, ultimo, i)) l.atq.acertou = true;
@@ -170,7 +180,7 @@ function machucar(sala, p, o, nome, m, ultimo, i = 0) {
   A.chi = Math.min(100, A.chi + dano * 1.2);
   E.chi = Math.min(100, E.chi + dano * .8);
   E.atq = null; E.buf = null; E.tec.def = false; E.flip = null;
-  E.vx = A.face * m.knock;
+  E.vx = A.face * m.knock * (m.joga ? -1 : 1); // arremesso: joga por cima do ombro
   const final = ultimo || A.cb >= 8; // combo muito longo sempre termina derrubando
   if (final && (m.lanca || A.cb >= 8)) { E.vy = -(m.lanca || 450); E.estado = 'caiu'; E.pousou = false; }
   else if (final && m.derruba) { E.vy = -300; E.estado = 'caiu'; E.pousou = false; }
@@ -247,7 +257,9 @@ function mover(sala, p, dt) {
     l.vx *= .85 ** (dt * 30);
     if (l.stun <= 0) l.estado = 'livre';
   } else if (l.estado === 'caiu' && l.y >= CHAO && l.pousou) {
-    l.vx *= .8 ** (dt * 30);
+    if (l.rola > 0) { l.rola -= dt; l.vx = -l.face * 560; }  // caído e apertando para trás: rola para longe
+    else if (!l.rolou && l.tec[l.face > 0 ? 'e' : 'd']) { l.rolou = true; l.rola = .42; l.inv = Math.max(l.inv, .42); l.stun = Math.min(l.stun, .55); }
+    else l.vx *= .8 ** (dt * 30);
     if (l.stun <= 0) l.estado = 'livre';
   } else if (l.estado === 'morto') l.vx *= .9 ** (dt * 30);
   l.emp *= .8 ** (dt * 30);
@@ -260,7 +272,7 @@ function mover(sala, p, dt) {
     l.y = CHAO;
     if (l.vy > 0) l.vy = 0;
     l.duplo = false; l.flip = null; l.flipou = false;
-    if (l.estado === 'caiu' && !l.pousou) { l.pousou = true; l.stun = .55; l.inv = .55; l.vx *= .4; }
+    if (l.estado === 'caiu' && !l.pousou) { l.pousou = true; l.rolou = false; l.rola = 0; l.stun = .85; l.inv = .55; l.vx *= .4; }
   }
 }
 
@@ -293,6 +305,15 @@ function fimDaRodada(sala) {
   if (venc) { venc.pontos += 5; venc.vitorias++; sala.vencedor = venc.nome; } else sala.vencedor = '—';
   sala.fase = 'fimRodada';
   sala.espera = FIM_RODADA_S;
+  const alvo = venc && sala.tempo > 0 && lista.filter(p => p.l.estado === 'morto').sort((a, b) => Math.abs(a.l.x - venc.l.x) - Math.abs(b.l.x - venc.l.x))[0];
+  if (alvo) { // fatality: vai até o derrotado, carrega e o arremessa para o alto
+    const V = venc.l, A = alvo.l;
+    V.face = A.x >= V.x ? 1 : -1; V.x = Math.max(80, Math.min(ARENA.w - 80, A.x - V.face * 75)); V.vx = 0; V.estado = 'livre'; V.stun = 0; V.atq = null; V.buf = null;
+    V.atq = { nome: 'fatality', t: 0, i: 0, acertou: false }; V.inv = 9;
+    sala.fat = { venc: venc.id, alvo: alvo.id, feito: false };
+    sala.espera = 4.8;
+    sala.ev.push(['fat0', venc.id]);
+  }
   return lista;
 }
 
@@ -308,6 +329,11 @@ function tick(sala, dt, avisar) {
     if (vivos(sala).length <= 1 || sala.tempo <= 0) fimDaRodada(sala);
   } else if (sala.fase === 'fimRodada') {
     todos(sala).forEach(p => mover(sala, p, dt));
+    const F = sala.fat, V = F && sala.jogadores.get(F.venc), A = F && sala.jogadores.get(F.alvo);
+    if (F && !F.feito && V?.l.atq && V.l.atq.t >= 1.05) {
+      F.feito = true; A.l.vy = -1150; A.l.vx = V.l.face * 260; A.l.y = Math.min(A.l.y, CHAO - 1);
+      sala.ev.push(['fat1', A.l.x | 0, A.l.y - 60 | 0]);
+    }
     if ((sala.espera -= dt) <= 0) {
       if (sala.rodada >= sala.total) sala.estado = 'fim'; else novaRodada(sala);
     }
@@ -322,7 +348,7 @@ function tick(sala, dt, avisar) {
       return {
         id: p.id, nome: p.nome, cor: p.cor, x: l.x | 0, y: l.y | 0, f: l.face,
         e: ['livre', 'dano', 'caiu', 'morto'].indexOf(l.estado), m: a ? NOMES.indexOf(a.nome) : -1, pr: a ? +(a.t / GOLPES[a.nome].dura).toFixed(2) : 0,
-        v: Math.ceil(l.vida), c: l.chi | 0, cb: l.cbT > 0 ? l.cb : 0, ag: l.agachado ? 1 : 0, df: l.defende && l.estado === 'livre' ? 1 : 0, dh: l.dash > 0 ? l.dashDir : 0, fd: l.flip ? l.flip.dir : 0, fp: l.flip ? +(l.flip.t / FLIP.dura).toFixed(2) : 0, pontos: p.pontos, kos: p.kos,
+        v: Math.ceil(l.vida), c: l.chi | 0, cb: l.cbT > 0 ? l.cb : 0, ag: l.agachado ? 1 : 0, df: l.defende && l.estado === 'livre' ? 1 : 0, dh: l.dash > 0 ? l.dashDir : 0, fd: l.flip ? l.flip.dir : 0, ro: l.rola > 0 ? 1 : 0, fp: l.flip ? +(l.flip.t / FLIP.dura).toFixed(2) : 0, pontos: p.pontos, kos: p.kos,
       };
     }),
   });

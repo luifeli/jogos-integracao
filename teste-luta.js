@@ -49,14 +49,15 @@ const tec = (s, id, ...ks) => ks.forEach(k => { L.tecla(s, s.jogadores.get(id), 
   passar(s, 2); l.x = 700; l.face = 1; l.chi = 100; tec(s, 1, 'b', 'c', 'chute'); assert.strictEqual(l.atq?.nome, 'mortal'); passar(s, 2); l.chi = 5;
   tec(s, 1, 'b', 'd', 'soco'); assert.notStrictEqual(l.atq?.nome, 'onda', 'sem chi não faz especial');
 }
-{ // toque duplo na seta faz arrancada; segundo pulo no ar
+{ // toque duplo na seta faz arrancada; não existe pulo duplo (nada de voar)
   const s = sala(2); comecarLuta(s); perto(s, 500);
   const l = s.jogadores.get(1).l, x0 = l.x;
   tec(s, 1, 'd', 'd'); passar(s, .15);
   assert(l.x - x0 > 100, 'arrancada ' + (l.x - x0));
-  passar(s, 1); tec(s, 1, 'c'); passar(s, .1);
+  passar(s, 1); tec(s, 1, 'c'); passar(s, .3);
+  const vy = l.vy;
   L.tecla(s, s.jogadores.get(1), 'c', 1); L.tecla(s, s.jogadores.get(1), 'c', 0); passar(s, .05);
-  assert(l.vy < -300, 'segundo pulo ' + l.vy);
+  assert(l.vy > vy, 'pulo no ar deve ser ignorado ' + l.vy + ' vs ' + vy);
 }
 { // pulo + seta = mortal; no mortal, J e K viram golpes giratórios; para trás gira ao contrário
   const s = sala(2); comecarLuta(s); perto(s, 70);

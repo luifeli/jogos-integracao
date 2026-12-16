@@ -1,12 +1,12 @@
 // Cliente da Luta de Palitos: manda as teclas e desenha os bonecos de kung fu que o servidor calcula.
 (() => {
-  const NOMES = ['soco', 'chute', 'gancho', 'rasteira', 'socoAr', 'voadora', 'onda', 'dragao', 'giro', 'mortal', 'furia', 'flipSoco', 'flipChute']; // mesma ordem do servidor
-  const TITULO = { onda: 'ONDA DE CHI!', dragao: 'DRAGÃO SOBE!', giro: 'FURACÃO!', furia: 'FÚRIA DO MESTRE!', mortal: 'MORTAL!' };
+  const NOMES = ['soco', 'chute', 'gancho', 'rasteira', 'socoAr', 'voadora', 'onda', 'dragao', 'giro', 'mortal', 'flipSoco', 'flipChute', 'furia', 'mergulho', 'fatality', 'arremesso']; // mesma ordem do servidor
+  const TITULO = { onda: 'ONDA DE CHI!', dragao: 'DRAGÃO SOBE!', giro: 'FURACÃO!', furia: 'FÚRIA DO MESTRE!', mortal: 'MORTAL!', mergulho: 'MERGULHO!', arremesso: 'ARREMESSO!' };
   const ARENA = { w: 1600, h: 700 }, CHAO = 600;
   const BARRA = 62, K = 1; // tamanho do desenho do boneco
   const TECLAS = { a: 'e', arrowleft: 'e', d: 'd', arrowright: 'd', w: 'c', arrowup: 'c', ' ': 'c', s: 'b', arrowdown: 'b', j: 'soco', z: 'soco', k: 'chute', x: 'chute', l: 'def', c: 'def', shift: 'def' };
   let estado = null, ativo = false, antes = 0, tremor = 0, clarao = 0, ajuda = true;
-  let pops = [], faiscas = [], suaves = new Map();
+  let fatAte = 0, pops = [], faiscas = [], ondas = [], suaves = new Map(), parada = 0, pendente = null;
   const apertadas = new Set();
   const fundo = document.createElement('canvas');
 
@@ -23,6 +23,26 @@
   }
   addEventListener('keydown', e => tecla(e, 1));
   addEventListener('keyup', e => tecla(e, 0));
+  // mouse: esquerdo = soco, direito = chute, meio = arremesso
+  // duplo clique: soco = onda, chute = furacão · segurar: soco = dragão, chute = mergulho · os dois botões = fúria
+  const esp = nome => enviar({ t: 'tec', k: 'esp', v: nome });
+  const baixo = {}, ultimo = {};
+  tela.addEventListener('contextmenu', e => { if (ativo) { e.preventDefault(); delete baixo[2]; } });
+  tela.addEventListener('mousedown', e => {
+    if (!ativo) return;
+    e.preventDefault();
+    const b = e.button, agora = performance.now();
+    if (b === 1) return esp('arremesso');
+    const k = b === 0 ? 'soco' : b === 2 ? 'chute' : null;
+    if (!k) return;
+    baixo[b] = agora;
+    if ((e.buttons & 3) === 3) { ultimo[b] = 0; return esp('furia'); } // os dois botões ao mesmo tempo
+    if (ultimo[b] && agora - ultimo[b] < 320) { ultimo[b] = 0; return esp(b === 0 ? 'onda' : 'giro'); }
+    ultimo[b] = agora;
+    enviar({ t: 'tec', k, v: 1 }); setTimeout(() => enviar({ t: 'tec', k, v: 0 }), 60);
+    setTimeout(() => { if (ativo && baixo[b] === agora) { esp(b === 0 ? 'dragao' : 'mergulho'); ultimo[b] = 0; } }, 450);
+  });
+  addEventListener('mouseup', e => { delete baixo[e.button]; });
   addEventListener('blur', () => { for (const k of apertadas) enviar({ t: 'tec', k, v: 0 }); apertadas.clear(); });
 
   const tom = (cor, f) => '#' + [1, 3, 5].map(i => { const v = parseInt(cor.slice(i, i + 2), 16); return Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)).toString(16).padStart(2, '0'); }).join('');
@@ -93,9 +113,20 @@
   // pose em estilo kung fu: base larga e baixa, tronco ereto, palma aberta à frente e a outra mão recolhida
   // mf/mt = mão da frente/de trás (x a partir do ombro, y a partir do quadril); pf/pt = pés a partir do quadril
   // deitado: corpo estendido, braços soltos. A queda mistura a pose de pé com esta, aos poucos
-  const DEITADO = { quadril: 20, inclina: 0, rot: 0, aura: 0, mf: [30, -26], mt: [-26, -30], pf: [26, 52], pt: [-18, 58] };
+  const DEITADO = { quadril: 20, inclina: 0, rot: 0, aura: 0, mf: [26, -20], mt: [-36, -26], pf: [18, 69], pt: [-14, 70] };
   const misturar = (a, b, t) => ({ ...a, quadril: suave(a.quadril, b.quadril, t), inclina: suave(a.inclina, b.inclina, t), ...Object.fromEntries(['mf', 'mt', 'pf', 'pt'].map(k => [k, [suave(a[k][0], b[k][0], t), suave(a[k][1], b[k][1], t)]])) });
-  const pose = (L, tempo) => { const p = poseBase(L, tempo); return L.lie > .01 ? misturar(p, DEITADO, L.lie) : p; };
+  const SENTADO = { quadril: 12, inclina: 4, rot: 0, aura: 0, mf: [-14, -4], mt: [-26, -6], pf: [52, 8], pt: [36, 10] };
+  const AJOELHADO = { quadril: 36, inclina: 10, rot: 0, aura: 0, mf: [26, -30], mt: [6, -26], pf: [28, 30], pt: [-24, 38] };
+  const MORTO = { quadril: 18, inclina: -6, rot: 0, aura: 0, mf: [52, -8], mt: [-38, -40], pf: [24, 69], pt: [-22, 68] };   // largado, braços abertos, pernas esticadas
+  const BOLA = { quadril: 26, inclina: 8, rot: 0, aura: 0, mf: [10, -14], mt: [4, -12], pf: [12, 16], pt: [4, 22] };      // encolhido, rolando
+  const pose = (L, tempo) => {
+    if (L.ro) return BOLA;
+    const p = poseBase(L, tempo);
+    if (!(L.lie > .01)) return p;
+    if (!L.levanta) return misturar(p, L.e === 3 ? MORTO : DEITADO, L.lie);
+    const u = 1 - L.lie; // levantar em etapas: deitado, senta, ajoelha, fica de pé
+    return u < .4 ? misturar(DEITADO, SENTADO, u / .4) : u < .75 ? misturar(SENTADO, AJOELHADO, (u - .4) / .35) : misturar(AJOELHADO, p, (u - .75) / .25);
+  };
   function poseBase(L, tempo) {
     const nome = NOMES[L.m], pr = L.pr, e = suaveE(pr * 1.15), girando = L.fd ? L.fd * L.fp * Math.PI * 2 : 0;
     const respira = Math.sin(tempo * 4);
@@ -123,6 +154,14 @@
       case 'mortal': return { ...base, quadril: 40, rot: -pr * Math.PI * 2, mf: [14, -24], mt: [4, -24], pf: [52 * e + 12, 24 - 20 * e], pt: [-8, 36] };
       case 'furia': { const s = Math.sin(pr * 90) > 0; return { ...base, quadril: 42, inclina: 6, mf: [s ? 92 : 30, -46], mt: [s ? 30 : 92, -42], pf: [36, 42], pt: [-36, 42], aura: 1 }; }
       case 'flipSoco': return { ...base, quadril: 44, rot: girando, mf: [30 + 56 * e, -44], mt: [-30, -40], pf: [14, 28], pt: [-14, 38] };         // gira e soca
+      case 'mergulho': return { ...base, quadril: 40, rot: 1.35 * Math.min(1, pr * 5), mf: [4, -72], mt: [-4, -66], pf: [8, 58], pt: [-8, 62] };           // voadora de corpo inteiro: horizontal, pernas para trás
+      case 'arremesso': { const g = Math.min(1, Math.max(0, (pr - .3) / .4)); return { ...base, quadril: 36, inclina: 18 - 30 * g, mf: [34 - 14 * g, -28 - 70 * g], mt: [30 - 14 * g, -24 - 70 * g], pf: [34, 34], pt: [-30, 34] }; } // agacha, agarra e levanta
+      case 'fatality': { // carrega, soca para cima e comemora
+        const t = pr * 2.6;
+        if (t < .9) return { ...base, quadril: 34, inclina: -10, mf: [-24, -20], mt: [-30, -26], pf: [36, 34], pt: [-30, 34], aura: Math.min(1, t / .6) };
+        if (t < 1.25) return { ...base, quadril: 48, inclina: 16, mf: [26, -112], mt: [-10, -30], pf: [34, 44], pt: [-24, 50], aura: 1 };
+        return { ...base, quadril: 58, inclina: 0, mf: [22, -104 + Math.sin(tempo * 12) * 6], mt: [-22, -104 - Math.sin(tempo * 12) * 6], pf: [26, 58], pt: [-26, 58], aura: 1 };
+      }
       case 'flipChute': return { ...base, quadril: 44, rot: girando, mf: [22, -60], mt: [-22, -56], pf: [84, -2], pt: [-16, 34] };                 // gira e chuta
     }
     return base;
@@ -166,6 +205,7 @@
       c.stroke();
     }
     if (!morto) { c.fillStyle = '#1a0a05'; c.beginPath(); c.arc(cabeca[0] + 6, cabeca[1] + 3, 2.2, 0, 7); c.fill(); }
+    else { c.strokeStyle = '#1a0a05'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(cabeca[0] + 3, cabeca[1]); c.lineTo(cabeca[0] + 9, cabeca[1] + 6); c.moveTo(cabeca[0] + 9, cabeca[1]); c.lineTo(cabeca[0] + 3, cabeca[1] + 6); c.stroke(); } // olhos de X
     c.restore();
   }
 
@@ -180,7 +220,9 @@
   function desenhar(agora) {
     if (!ativo) return;
     requestAnimationFrame(desenhar);
-    const dt = Math.min(.05, (agora - antes) / 1000 || 0); antes = agora;
+    let dt = Math.min(.05, (agora - antes) / 1000 || 0); antes = agora;
+    const dtReal = dt;
+    if (parada > 0) { parada -= dt; dt = 0; if (parada <= 0 && pendente) { estado = pendente; pendente = null; } } // hitstop: congela no impacto
     const W = tela.width, H = tela.height, z = zoom(), [ox, oy] = origem();
     if (fundo.width !== W || fundo.height !== H) pintarFundo();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -189,7 +231,7 @@
     const tempo = agora / 1000;
     ctx.save();
     ctx.translate(ox + (tremor > 0 ? (Math.random() - .5) * tremor : 0), oy + (tremor > 0 ? (Math.random() - .5) * tremor : 0)); ctx.scale(z, z);
-    tremor = Math.max(0, tremor - dt * 60);
+    tremor = Math.max(0, tremor - dtReal * 60);
 
     // posição suavizada (o servidor manda 30 vezes por segundo)
     const lista = estado.lutadores.slice().sort((a, b) => (a.id === eu) - (b.id === eu));
@@ -202,10 +244,16 @@
       // queda: no ar gira para trás sem parar; ao pousar assenta no chão; ao levantar volta à posição de pé, sempre pelo caminho curto
       const caido = L.e >= 2, noAr = s.y < CHAO - 6, T = 2 * Math.PI;
       if (caido && noAr) { s.rot -= 8 * dt; s.pousou = false; }
-      else if (caido) { if (!s.pousou) { s.pousou = true; s.alvo = -Math.PI / 2 + T * Math.floor((s.rot + Math.PI / 2) / T); } s.rot += (s.alvo - s.rot) * (1 - Math.exp(-16 * dt)); }
+      else if (caido) {
+        s.pousou = true;
+        if (L.ro) s.rot -= 16 * dt; // rolando para longe
+        s.alvo = -Math.PI / 2 + T * Math.round((s.rot + Math.PI / 2) / T);
+        if (!L.ro) s.rot += (s.alvo - s.rot) * (1 - Math.exp(-16 * dt));
+      }
+      else if (s.lie > .01 && s.alvo !== undefined) { s.pousou = false; s.rot = s.alvo + Math.PI / 2 * (1 - s.lie); } // levantando, girando devagar até ficar de pé
       else { s.pousou = false; s.rot += (T * Math.ceil(s.rot / T - .001) - s.rot) * (1 - Math.exp(-8 * dt)); }
-      s.lie += ((caido ? 1 : 0) - s.lie) * (1 - Math.exp(-(caido ? 18 : 7) * dt));
-      boneco(ctx, { ...L, x: s.x, y: s.y, andando: s.andando, rotS: s.rot, lie: s.lie }, tempo, L.id === eu);
+      if (caido) s.lie += (1 - s.lie) * (1 - Math.exp(-18 * dt)); else s.lie = Math.max(0, s.lie - dt / .7);
+      boneco(ctx, { ...L, x: s.x, y: s.y, andando: s.andando, rotS: s.rot, lie: s.lie, ro: L.ro, levanta: !caido && s.lie > .01 }, tempo, L.id === eu);
     }
     // nomes e barras de vida pequenas em cima de cada um
     for (const L of lista) {
@@ -226,6 +274,12 @@
     // faíscas e textos
     faiscas = faiscas.filter(f => (agora - f.em) / 1000 < f.t);
     for (const f of faiscas) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 900 * dt; ctx.fillStyle = f.cor; ctx.globalAlpha = 1 - (agora - f.em) / 1000 / f.t; ctx.fillRect(f.x - 3, f.y - 3, 6, 6); }
+    ondas = ondas.filter(o => (agora - o.em) / 1000 < .22);
+    for (const o of ondas) { // anel de impacto que se abre e some
+      const k = (agora - o.em) / 220;
+      ctx.globalAlpha = 1 - k; ctx.strokeStyle = o.cor || '#fff'; ctx.lineWidth = 6 * (1 - k) + 1;
+      ctx.beginPath(); ctx.arc(o.x, o.y, o.r + (o.max - o.r) * k, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    }
     ctx.globalAlpha = 1;
     pops = pops.filter(p => agora - p.em < 900);
     for (const p of pops) {
@@ -271,7 +325,7 @@
     if (ajuda && celular === false) {
       ctx.font = '600 12px system-ui'; ctx.textAlign = 'right'; ctx.fillStyle = '#ffffffaa';
       ctx.fillText('H: esconder ajuda', W - 14, 72);
-      const linhas = ['A D / ← →  anda · W  pula (2x no ar!) · S  agacha', 'toque duplo ← →  arrancada / esquiva', 'pule + ← ou →  mortal; no mortal J/K giram e batem', 'J soco · K chute · L defende', '— COMBOS (acertou? emende rápido) —', 'soco → chute → ↓+J (gancho) → ↓+K (rasteira)', 'não repita o mesmo golpe!', '— ESPECIAIS (gastam chi) —', '↓ → + J   onda de chi', '→ ↓ → + J   dragão', '↓ ← + K   furacão', '↓ ↑ + K   mortal (cambalhota)', '↓ ↓ + J   fúria (chi cheio)'];
+      const linhas = ['A D / ← →  anda · W / Espaço  pula alto (sem voar!) · S  agacha', 'toque duplo ← →  arrancada / esquiva', 'pule + ← ou →  mortal; no mortal J/K giram e batem', 'MOUSE: botão esquerdo soco · direito chute · meio arremesso', 'duplo clique: soco = onda · chute = furacão', 'segurar: soco = dragão · chute = mergulho', 'os dois botões juntos = fúria (chi cheio)', 'L / Shift defende · S + clique = gancho / rasteira', 'ou no teclado: J soco · K chute', '— COMBOS (acertou? emende rápido) —', 'clique em golpes diferentes para emendar combos', 'não repita o mesmo golpe!', '— SEQUÊNCIAS DE TECLAS (opcional) —', '↓ → + J   onda de chi', '↓ → + K   mergulho (voadora de corpo inteiro)', '↓ ← + J   arremesso (joga por cima do ombro)', '→ ↓ → + J   dragão', '↓ ← + K   furacão', '↓ ↑ + K   mortal (cambalhota)', '↓ ↓ + J   fúria (chi cheio)'];
       linhas.forEach((l, i) => { ctx.fillStyle = l.startsWith('—') ? '#ffd23f' : '#fff'; ctx.fillText(l, W - 14, 84 + i * 17); });
     }
     if (estado.fase === 'espera') {
@@ -281,7 +335,12 @@
       escrever(ctx, 'Quem digita melhor, bate mais forte!', W / 2, H / 2 + 28, 18, '#fff', 480);
       escrever(ctx, 'Emende golpes diferentes e use as sequências especiais.', W / 2, H / 2 + 52, 15, '#ffd9a0', 480);
     } else if (estado.fase === 'fimRodada') {
-      escrever(ctx, estado.vencedor === '—' ? 'EMPATE!' : `${estado.vencedor} venceu a rodada!`, W / 2, H / 2 - 20, 40, '#ffd23f', W - 30);
+      if (agora < fatAte) { // fatality: letreiro vermelho tremendo
+        const k = 1 + Math.sin(agora / 60) * .03;
+        ctx.fillStyle = '#0007'; ctx.fillRect(0, H * .12, W, 110);
+        escrever(ctx, 'FATALITY', W / 2 + (Math.random() - .5) * 4, H * .12 + 78, 80 * k, '#ff2a2a', W - 30);
+      }
+      escrever(ctx, estado.vencedor === '—' ? 'EMPATE!' : `${estado.vencedor} venceu a rodada!`, W / 2, H / 2 + 40, 36, '#ffd23f', W - 30);
     }
   }
 
@@ -289,7 +348,7 @@
     boneco, // exposto para a folha de poses de teste
     iniciar() {
       if (ativo) return;
-      ativo = true; estado = null; pops = []; faiscas = []; suaves = new Map(); apertadas.clear(); tremor = clarao = 0; fundo.width = 0;
+      ativo = true; estado = null; pops = []; faiscas = []; suaves = new Map(); apertadas.clear(); tremor = clarao = parada = fatAte = 0; pendente = null; ondas = []; fundo.width = 0;
       tela.style.display = 'block';
       $('mudo').hidden = false;
       antes = performance.now();
@@ -297,21 +356,27 @@
     },
     receber(m) {
       if (m.t === 'estado') {
-        estado = m;
+        if (parada > 0) pendente = m; else estado = m;
         for (const ev of m.ev) {
           const [tipo] = ev;
           if (tipo === 'hit') {
             const [, x, y, dano, cb, quem] = ev, sou = quem === eu;
-            faisca(x, y, '#ffe14d', 8 + Math.min(10, dano | 0), 380); faisca(x, y, '#fff', 4, 260);
+            const f = Math.min(1, dano / 14);
+            faisca(x, y, '#ffe14d', 10 + Math.min(14, dano | 0), 460); faisca(x, y, '#fff', 6, 320);
+            ondas.push({ x, y, r: 10, max: 50 + f * 70, em: performance.now() });
+            parada = .04 + f * .07; tremor = Math.max(tremor, 6 + f * 14);
+            S.pancada?.(.4 + f * .6);
             popup(x, y - 30, String(Math.round(dano)), sou ? '#ffe14d' : '#fff', sou ? 30 : 22);
             if (cb >= 3 && sou) popup(x, y - 66, `COMBO x${cb}!`, '#ff8a1f', 30 + cb * 2);
             S.estouro?.();
-          } else if (tipo === 'bloq') { faisca(ev[1], ev[2], '#9be7ff', 8, 220); S.escudo?.(); }
+          } else if (tipo === 'bloq') { faisca(ev[1], ev[2], '#9be7ff', 8, 220); ondas.push({ x: ev[1], y: ev[2], r: 8, max: 40, em: performance.now(), cor: '#9be7ff' }); parada = .03; S.escudo?.(); }
           else if (tipo === 'esp') {
             const nome = NOMES[ev[1]];
             popup(ev[2], ev[3] - 140, TITULO[nome], '#7fe3ff', 36); S.poder?.();
             if (nome === 'furia' || nome === 'dragao') { tremor = 16; faisca(ev[2], ev[3] - 30, '#ffd23f', 24, 420); }
-          } else if (tipo === 'ko') { tremor = 30; clarao = .5; faisca(ev[1], ev[2] - 60, '#ff5a4f', 40, 560); popup(ev[1], ev[2] - 120, 'K.O.!', '#ff4d4d', 56); S.capotar?.(); }
+          } else if (tipo === 'fat0') { fatAte = performance.now() + 4200; S.poder?.();
+          } else if (tipo === 'fat1') { tremor = 46; clarao = 1; parada = .3; faisca(ev[1], ev[2], '#ff3030', 70, 700); ondas.push({ x: ev[1], y: ev[2], r: 20, max: 220, em: performance.now(), cor: '#ff4040' }); S.capotar?.(); S.pancada?.(1);
+          } else if (tipo === 'ko') { tremor = 30; clarao = .5; parada = .2; faisca(ev[1], ev[2] - 60, '#ff5a4f', 40, 560); popup(ev[1], ev[2] - 120, 'K.O.!', '#ff4d4d', 56); S.capotar?.(); }
         }
       } else if (m.t === 'fim') {
         ativo = false; apertadas.clear();

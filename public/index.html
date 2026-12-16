@@ -61,7 +61,7 @@
   .convite { display: flex; gap: 8px; margin: -6px 0 14px; }
   .convite input { flex: 1; min-width: 0; font-size: 13px; color: var(--fraco); }
   .convite button { white-space: nowrap; }
-  #menu.convidado .jogos { display: none; }
+  #menu.convidado .jogos, #menu.convidado #abertas { display: none; }
   #menu.convidado .entrar { border-top: 0; flex-direction: column; }
   .colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
   .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 14px; padding: 16px; }
@@ -172,6 +172,9 @@
     #barra { bottom: 4px; }
     #barra button { font-size: 11px; padding: 5px 9px; }
   }
+#abertas { margin-top: 14px; } #abertas h3 { margin: 0 0 6px; font-size: 14px; }
+#salasAbertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+#salasAbertas li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,.07); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -182,6 +185,8 @@
   <h1>Jogos de Integração</h1>
   <p class="sub" id="sub">Escolha um jogo, crie a sala e passe o código para a equipe.</p>
   <label class="campo">Seu nome<input id="nome" placeholder="Como o time te chama" maxlength="14"></label>
+  <div id="abertas"><h3>🌐 Salas abertas para entrar</h3><ul id="salasAbertas"></ul></div>
+  <label class="campo">Ao criar uma sala<select id="publica"><option value="0">🔒 Privada: só entra com código ou link</option><option value="1">🌐 Pública: aparece na lista de salas abertas</option></select></label>
   <div class="jogos">
     <button class="jogo" data-criar="tinta"><canvas id="arteTinta" width="480" height="240"></canvas><span><b>Guerra de Tinta</b><small>Paintball todos contra todos, com poderes e armadilhas</small><em>Criar sala →</em><i class="top" data-top="tinta"></i></span></button>
     <button class="jogo" data-criar="queimada"><canvas id="arteQueimada" width="480" height="240"></canvas><span><b>Bola Queimada</b><small>Time Azul contra Time Vermelho, com várias bolas</small><em>Criar sala →</em><i class="top" data-top="queimada"></i></span></button>
@@ -356,8 +361,24 @@ function conectar(msg) {
   ws.onmessage = e => receber(JSON.parse(e.data));
   ws.onclose = () => { if (sala) { alert('Conexão perdida'); location.reload(); } };
 }
-document.querySelectorAll('[data-criar]').forEach(b => b.onclick = () => { telaCheia(); conectar({ t: 'criar', jogo: b.dataset.criar }); });
+document.querySelectorAll('[data-criar]').forEach(b => b.onclick = () => { telaCheia(); conectar({ t: 'criar', jogo: b.dataset.criar, publica: $('publica').value === '1' }); });
 $('entrar').onclick = () => { telaCheia(); conectar({ t: 'entrar', codigo: $('codigo').value }); };
+
+async function carregarSalas() {
+  if (sala || $('menu').hidden) return;
+  try {
+    const l = await (await fetch('/salas')).json();
+    if (!l.length) { const v = document.createElement('li'); v.textContent = 'Nenhuma sala pública agora. Crie uma abaixo e escolha 🌐 Pública.'; return $('salasAbertas').replaceChildren(v); }
+    $('salasAbertas').replaceChildren(...l.map(s => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      li.textContent = `${TITULOS[s.jogo]} · ${s.dono || '?'} · ${s.n} jogando${s.estado === 'lobby' ? '' : ' (em andamento)'} `;
+      b.textContent = 'Entrar';
+      b.onclick = () => { telaCheia(); conectar({ t: 'entrar', codigo: s.codigo }); };
+      li.append(b); return li;
+    }));
+  } catch {}
+}
+carregarSalas(); setInterval(carregarSalas, 4000);
 
 function receber(m) {
   if (m.t === 'erro') { $('erro').textContent = m.msg; $('menu').classList.remove('convidado'); } // link velho: volta o menu inteiro
@@ -407,7 +428,7 @@ function atualizarSala(s) {
   sala = s;
   const dono = s.dono === eu, corrida = s.jogo === 'corrida';
   const queimada = s.jogo === 'queimada';
-  $('titulo').textContent = TITULOS[s.jogo];
+  $('titulo').textContent = TITULOS[s.jogo] + (s.publica ? ' · 🌐 pública' : ' · 🔒 privada');
   desenharTop();
   $('cod').textContent = s.codigo;
   const local = ['localhost', '127.0.0.1'].includes(location.hostname); // esse endereço só funciona neste computador
