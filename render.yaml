@@ -80,3 +80,12 @@ services:
     envVars:
       - key: JOGOS
         value: macaco
+  - type: web
+    name: jogos-barco
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: barco

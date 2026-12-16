@@ -29,7 +29,7 @@ const J = {
   tinta: ['Guerra de Tinta', 'Paintball', 'Poderes', '#ff5a7a'], queimada: ['Bola Queimada', 'Times', 'Esporte', '#ffb02e'],
   baloes: ['Arco e Balão', 'Mira', 'Pontaria', '#6ee87f'], luta: ['Luta de Palitos', 'Combos', 'Golpes especiais', '#b783ff'],
   ar: ['Guerra de Ar', 'Arena', 'Empurrão', '#4fe3ff'], robos: ['Arena de Robôs', 'Programação', 'Blocos', '#7fa6ff'],
-  corrida: ['Morro Acima', 'Carros', 'Upgrades', '#ff8248'], macaco: ['Macacos na Árvore', 'Poderes', 'Disputa', '#ffd23f']
+  corrida: ['Morro Acima', 'Carros', 'Upgrades', '#ff8248'], macaco: ['Macacos na Árvore', 'Poderes', 'Disputa', '#ffd23f'], barco: ['Batalha Naval', 'Canhões', 'Crescimento', '#2ee6d6']
 };
 fetch('/jogos.json').then(r => r.json()).then(({ urls }) => {
   for (const [j, [nome, ...tags]] of Object.entries(J)) {

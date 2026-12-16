@@ -18,7 +18,7 @@ const SAI_DA_BORDA = `(() => { const c = document.getElementById('tela'), g = c.
 
 const JOGOS = {
   tinta: { bots: 5, s: 19, nivel: 'facil', mover: SAI_DA_BORDA }, queimada: { bots: 4, s: 22 }, baloes: { bots: 3, s: 12 }, luta: { bots: 1, s: 6, clip: [0, 200, 420], foco: FOCO_LUTA, depois: "dispatchEvent(new KeyboardEvent('keydown', { key: 'h', code: 'KeyH' }))" },
-  ar: { bots: 3, s: 14 }, macaco: { bots: 3, s: 45, antes: 'window.CAPA = 1' }, robos: { bots: 3, s: 10, antes: "setTimeout(() => $('roboPronto').click(), 2500)", s2: 14 },
+  ar: { bots: 3, s: 14 }, barco: { bots: 5, s: 35, antes: 'window.CAPA = 1' }, macaco: { bots: 3, s: 45, antes: 'window.CAPA = 1' }, robos: { bots: 3, s: 10, antes: "setTimeout(() => $('roboPronto').click(), 2500)", s2: 14 },
   corrida: { bots: 3, s: 5, tecla: 'd', s2: 6, x: 230 },
 };
 (async () => {

@@ -11,17 +11,18 @@ const B = require('./baloes.js');
 const Luta = require('./luta.js');
 const Ar = require('./ar.js');
 const Macaco = require('./macaco.js');
+const Barco = require('./barco.js');
 const Ranking = require('./ranking.js');
 const Robos = require('./robos.js');
 const M = require('./public/robos-motor.js');
-const REGRAS = { queimada: Q, baloes: B, robos: Robos, luta: Luta, ar: Ar, macaco: Macaco }; // jogos com regras em módulo próprio
+const REGRAS = { queimada: Q, baloes: B, robos: Robos, luta: Luta, ar: Ar, macaco: Macaco, barco: Barco }; // jogos com regras em módulo próprio
 
 const PORT = process.env.PORT || 3000;
 const OFICINA_S = Number(process.env.OFICINA_S) || 30; // tempo para upgrade entre fases
-const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js', '/luta.js': 'luta.js', '/controle.js': 'controle.js', '/ar.js': 'ar.js', '/macaco.js': 'macaco.js' };
+const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js', '/luta.js': 'luta.js', '/controle.js': 'controle.js', '/ar.js': 'ar.js', '/macaco.js': 'macaco.js', '/barco.js': 'barco.js' };
 
 // cada jogo tem seu endereço (/luta, /macaco...). JOGOS=luta,macaco liga só esses jogos neste servidor
-const TODOS = ['tinta', 'queimada', 'baloes', 'luta', 'ar', 'robos', 'corrida', 'macaco'];
+const TODOS = ['tinta', 'queimada', 'baloes', 'luta', 'ar', 'robos', 'corrida', 'macaco', 'barco'];
 const ATIVOS = process.env.JOGOS ? process.env.JOGOS.split(',').map(x => x.trim()).filter(x => TODOS.includes(x)) : TODOS;
 
 // HUB=1: este servidor só mostra a página com o link de cada jogo (cada um roda em seu próprio servidor).
@@ -422,6 +423,10 @@ function comecar(sala, m) {
     if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
     Ar.comecar(sala, m);
     lobby(sala);
+  } else if (sala.jogo === 'barco') {
+    if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
+    Barco.comecar(sala, m);
+    lobby(sala);
   } else if (sala.jogo === 'macaco') {
     if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
     Macaco.comecar(sala, m);
@@ -481,7 +486,7 @@ wss.on('connection', ws => {
       p.cor = corLivre(sala);
       p.time = Q.menorTime(sala);
       sala.jogadores.set(p.id, p);
-      enviar(p, { t: 'oi', id: p.id, arena: { queimada: Q.QUADRA, baloes: B.CEU, robos: M.ARENA, luta: Luta.ARENA, ar: Ar.ARENA }[sala.jogo] || ARENA, paredes: PAREDES, rede: enderecoRede() });
+      enviar(p, { t: 'oi', id: p.id, arena: { queimada: Q.QUADRA, baloes: B.CEU, robos: M.ARENA, luta: Luta.ARENA, ar: Ar.ARENA, barco: Barco.ARENA }[sala.jogo] || ARENA, paredes: PAREDES, rede: enderecoRede() });
       if (sala.jogo === 'queimada' && sala.estado === 'jogando') Q.entrar(sala, p);
       if (sala.jogo === 'tinta' && sala.estado === 'jogando') nascer(sala, p);
       lobby(sala);
