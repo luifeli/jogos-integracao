@@ -2,27 +2,43 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jogos de Integração</title>
 <style>
-body{margin:0;background:#12151f;color:#eef;font-family:system-ui,sans-serif;padding:24px}
-h1{text-align:center}p{text-align:center;color:#99a}
-#lista{max-width:900px;margin:24px auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
-a{display:block;background:#1d2233;border-radius:12px;padding:18px;color:inherit;text-decoration:none;border:2px solid #2c3350}
-a:hover{border-color:#6c8cff}a b{font-size:20px;display:block}a small{color:#99a}
+:root{--bg:#0b0d14;--card:#141826;--line:#232942;--txt:#eef1ff;--mut:#8b93b5}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(1200px 600px at 15% -10%,#1d1650 0,transparent 60%),radial-gradient(900px 500px at 100% 0,#0b3a44 0,transparent 55%),var(--bg);color:var(--txt);font-family:system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh}
+header,main{max-width:1200px;margin:0 auto;padding:0 24px}
+header{padding-top:40px}
+h1{font-size:clamp(34px,6vw,60px);line-height:1.05;letter-spacing:-1px}
+h1 span{background:linear-gradient(90deg,#7c5cff,#27d3c3);-webkit-background-clip:text;background-clip:text;color:transparent}
+header p{color:var(--mut);margin:12px 0 28px;font-size:17px}
+#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px;padding-bottom:50px}
+a.jogo{position:relative;display:block;aspect-ratio:3/4;border-radius:22px;overflow:hidden;border:1px solid var(--line);background:var(--card);color:inherit;text-decoration:none;transition:transform .15s,border-color .15s,box-shadow .15s}
+a.jogo:hover{transform:translateY(-5px);border-color:var(--acc);box-shadow:0 18px 40px #000a,0 0 30px color-mix(in srgb,var(--acc) 35%,transparent)}
+a.jogo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+a.jogo::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 52%,#05060dee)}
+a.jogo div{position:absolute;left:18px;right:18px;bottom:16px;z-index:1}
+a.jogo b{display:block;font-size:22px;margin-bottom:8px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tags i{font-style:normal;font-size:12px;font-weight:700;background:#ffffff22;padding:4px 10px;border-radius:99px;backdrop-filter:blur(4px)}
+.novo{position:absolute;top:14px;left:14px;z-index:1;background:#27d3c3;color:#04141a;font-weight:800;font-size:12px;padding:4px 10px;border-radius:99px}
 </style></head><body>
-<h1>Jogos de Integração</h1>
-<p>Escolha um jogo. Ele abre em uma nova aba. Se demorar uns 30 s, o servidor estava dormindo.</p>
-<div id="lista"></div>
+<header><h1>Jogos de integração <span>para a equipe toda</span></h1>
+<p>Sem instalar nada. Escolha um jogo, crie a sala e mande o código. Cada jogo abre em uma nova aba (se demorar uns 30 s, o servidor estava dormindo).</p></header>
+<main><div id="lista"></div></main>
 <script>
 const J = {
-  tinta: ['Guerra de Tinta', 'Paintball em equipes'], queimada: ['Bola Queimada', 'Acerte os adversários'],
-  baloes: ['Arco e Balão', 'Estoure os balões dos outros'], luta: ['Luta de Palitos', 'Kung fu de boneco de palito'],
-  ar: ['Guerra de Ar', 'Sopre os outros para fora do tabuleiro'], robos: ['Arena de Robôs', 'Programe seu robô com blocos'],
-  corrida: ['Morro Acima', 'Corrida em morros'], macaco: ['Macacos na Árvore', 'Suba e roube a banana']
+  tinta: ['Guerra de Tinta', 'Paintball', 'Poderes', '#ff5a7a'], queimada: ['Bola Queimada', 'Times', 'Esporte', '#ffb02e'],
+  baloes: ['Arco e Balão', 'Mira', 'Pontaria', '#6ee87f'], luta: ['Luta de Palitos', 'Combos', 'Golpes especiais', '#b783ff'],
+  ar: ['Guerra de Ar', 'Arena', 'Empurrão', '#4fe3ff'], robos: ['Arena de Robôs', 'Programação', 'Blocos', '#7fa6ff'],
+  corrida: ['Morro Acima', 'Carros', 'Upgrades', '#ff8248'], macaco: ['Macacos na Árvore', 'Poderes', 'Disputa', '#ffd23f']
 };
 fetch('/jogos.json').then(r => r.json()).then(({ urls }) => {
-  for (const [j, [nome, desc]] of Object.entries(J)) {
-    const a = document.createElement('a'); a.href = urls[j]; a.target = '_blank'; a.rel = 'noopener';
-    a.innerHTML = '<b></b><small></small>'; a.firstChild.textContent = nome; a.lastChild.textContent = desc;
-    document.getElementById('lista').append(a);
+  for (const [j, [nome, ...tags]] of Object.entries(J)) {
+    const cor = tags.pop(), a = document.createElement('a');
+    a.className = 'jogo'; a.href = urls[j]; a.target = '_blank'; a.rel = 'noopener'; a.style.setProperty('--acc', cor);
+    const img = new Image(); img.src = `/capas/${j}.jpg`; img.alt = ''; img.loading = 'lazy';
+    const d = document.createElement('div'), b = document.createElement('b'), t = document.createElement('span');
+    b.textContent = nome; t.className = 'tags'; tags.forEach(x => { const i = document.createElement('i'); i.textContent = x; t.append(i); });
+    d.append(b, t); a.append(img, d); document.getElementById('lista').append(a);
   }
 });
 </script></body></html>

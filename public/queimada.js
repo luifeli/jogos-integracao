@@ -1,6 +1,7 @@
 // Cliente da Bola Queimada: só envia teclas e desenha o que o servidor manda.
 (() => {
-  const CORES = ['#2f6fed', '#e0393e'], NOMES = ['Azul', 'Vermelho'];
+  const CORES = ['#2f6fed', '#e0393e'];
+  const nomeTime = i => (sala?.nomesTimes || ['Azul', 'Vermelho'])[i];
   const PODERES = {
     fogo:   { icone: '🔥', nome: 'Bola de fogo', desc: 'seu próximo arremesso não dá para agarrar' },
     tripla: { icone: '🎯', nome: 'Bola tripla', desc: 'seu próximo arremesso sai em três' },
@@ -174,7 +175,7 @@
     const passo = Math.min(28, (H - 180) / Math.max(1, linhas.length)), largo = Math.min(W - 20, 600), alto = 140 + linhas.length * passo, topo = (H - alto) / 2;
     ctx.fillStyle = '#000c'; ctx.fillRect(W / 2 - largo / 2, topo, largo, alto);
     escrever(Math.ceil(estado.espera), W / 2, topo + 66, 60);
-    escrever(`Rodada ${estado.rodada} · você é do time ${NOMES[meu.time]}`, W / 2, topo + 100, 18, meu.time ? '#ff8a8e' : '#8cb4ff', largo - 20);
+    escrever(`Rodada ${estado.rodada} · você é do time ${nomeTime(meu.time)}`, W / 2, topo + 100, 18, meu.time ? '#ff8a8e' : '#8cb4ff', largo - 20);
     linhas.forEach((t, i) => escrever(t, W / 2, topo + 132 + i * passo, Math.min(16, passo * 0.62), '#fff', largo - 24));
   }
 
@@ -257,8 +258,8 @@
       ctx.textAlign = time ? 'right' : 'left';
       gente.forEach((j, i) => { ctx.beginPath(); ctx.arc(x0 + (time ? i * 13 + 6 : i * 13 + 6), 78, 5, 0, 7); ctx.fillStyle = j.fora ? '#0000' : CORES[time]; ctx.strokeStyle = CORES[time]; ctx.lineWidth = 2; ctx.fill(); ctx.stroke(); });
     });
-    escrever(`Azul · ${vivos(0)}`, W / 2 - 112, 42, 18, '#8cb4ff');
-    escrever(`${vivos(1)} · Vermelho`, W / 2 + 108, 42, 18, '#ff8a8e');
+    escrever(`${nomeTime(0)} · ${vivos(0)}`, W / 2 - 112, 42, 18, '#8cb4ff');
+    escrever(`${vivos(1)} · ${nomeTime(1)}`, W / 2 + 108, 42, 18, '#ff8a8e');
     avisos = avisos.filter(a => a.ate > agora);
     ctx.textAlign = 'left'; ctx.font = 'bold 14px system-ui'; ctx.fillStyle = '#fff';
     avisos.forEach((a, i) => ctx.fillText(a.texto, 12, 130 + i * 20));
@@ -267,7 +268,7 @@
     estilingue.desenhar();
     if (celular || toque) desenharAnalogicos(W, H);
     if (estado.espera > 0) explicar(W, H);
-    else if (estado.pausa > 0) escrever(estado.venceu === null ? 'Rodada empatada!' : `Time ${NOMES[estado.venceu]} venceu a rodada!`, W / 2, H / 2, Math.min(44, W / 16), '#ffd60a', W - 20);
+    else if (estado.pausa > 0) escrever(estado.venceu === null ? 'Rodada empatada!' : `Time ${nomeTime(estado.venceu)} venceu a rodada!`, W / 2, H / 2, Math.min(44, W / 16), '#ffd60a', W - 20);
   }
 
   function parar() {
@@ -324,7 +325,7 @@
         if (m.id === eu) { destaque = { texto: `${PODERES[m.tipo].icone} ${PODERES[m.tipo].nome}!`, cor: '#fff', ate: agora + 1500 }; S.poder?.(); }
       } else if (m.t === 'fim') {
         parar();
-        $('resTitulo').textContent = `${m.venceu === null ? 'Empate' : `Time ${NOMES[m.venceu]} venceu`} · ${m.placar[0]} x ${m.placar[1]}`;
+        $('resTitulo').textContent = `${m.venceu === null ? 'Empate' : `Time ${nomeTime(m.venceu)} venceu`} · ${m.placar[0]} x ${m.placar[1]}`;
         $('resLista').replaceChildren();
         m.jogadores.sort((a, b) => b.pontos - a.pontos).forEach((j, i) => item($('resLista'), `${i + 1}º ${j.nome}: ${j.pontos} ${j.pontos === 1 ? 'queimada' : 'queimadas'}`, CORES[j.time]));
         $('oficina').hidden = true;

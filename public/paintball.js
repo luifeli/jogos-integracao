@@ -52,6 +52,7 @@
   tela.addEventListener('pointerup', soltar);
   tela.addEventListener('pointercancel', soltar);
 
+  const nomeTime = i => (sala?.nomesTimes || ['Azul', 'Vermelho'])[i];
   function desenharAnalogicos(W, H) {
     for (const [lado, rotulo, px] of [['mover', 'ANDAR', 90], ['mirar', 'MIRAR', W - 90]]) {
       const a = analogicos[lado], x = a ? a.ox : px, y = a ? a.oy : H - 90;
@@ -206,14 +207,17 @@
       ctx.strokeText(grito.texto, W / 2, H * 0.22); ctx.fillText(grito.texto, W / 2, H * 0.22);
     }
 
-    ctx.fillStyle = '#000a'; ctx.fillRect(W - 210, 10, 200, 34 + Math.min(8, estado.jogadores.length) * 20);
+    const times = estado.extras?.times, placarTimes = [0, 1].map(t => estado.jogadores.filter(j => j.time === t).reduce((s, j) => s + j.pontos, 0));
+    ctx.fillStyle = '#000a'; ctx.fillRect(W - 210, 10, 200, 34 + (times ? 22 : 0) + Math.min(8, estado.jogadores.length) * 20);
     ctx.textAlign = 'left'; ctx.font = 'bold 18px system-ui'; ctx.fillStyle = '#fff';
     const t = Math.ceil(estado.tempo);
     ctx.fillText(`Tempo ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`, W - 200, 32);
     ctx.font = '14px system-ui';
+    const dy = times ? 22 : 0;
+    if (times) { ctx.fillStyle = '#6f8cff'; ctx.fillText(`${nomeTime(0)} ${placarTimes[0]}`, W - 200, 52); ctx.fillStyle = '#ff6b7a'; ctx.fillText(`${nomeTime(1)} ${placarTimes[1]}`, W - 120, 52); ctx.fillStyle = '#fff'; }
     [...estado.jogadores].sort((a, b) => b.pontos - a.pontos).slice(0, 8).forEach((j, i) => {
-      ctx.fillStyle = j.cor; ctx.fillRect(W - 200, 43 + i * 20, 10, 10);
-      ctx.fillStyle = '#fff'; ctx.fillText(`${j.nome}: ${j.pontos}`, W - 184, 53 + i * 20);
+      ctx.fillStyle = j.cor; ctx.fillRect(W - 200, 43 + dy + i * 20, 10, 10);
+      ctx.fillStyle = '#fff'; ctx.fillText(`${j.nome}: ${j.pontos}`, W - 184, 53 + dy + i * 20);
     });
     abates = abates.filter(a => a.ate > performance.now());
     abates.forEach((a, i) => ctx.fillText(a.texto, 12, 24 + i * 20));
@@ -287,6 +291,7 @@
       } else if (m.t === 'escudo') {
         S.escudo?.();
       } else if (m.t === 'acerto') {
+        tremor = Math.max(tremor, m.levou ? 16 : 6); // balança a tela: mais forte para quem levou o tiro
         grito = { texto: (S.GRITOS[m.frase] || S.GRITOS.vacilou).toUpperCase(), levou: m.levou, ate: performance.now() + 1200 };
         S.grito?.(m.frase);
       } else if (m.t === 'abate') {
@@ -295,6 +300,10 @@
         parar();
         $('resTitulo').textContent = 'Fim de partida';
         $('resLista').replaceChildren();
+        if (estado?.extras?.times) {
+          const pt = [0, 1].map(t => estado.jogadores.filter(j => j.time === t).reduce((s, j) => s + j.pontos, 0));
+          item($('resLista'), pt[0] === pt[1] ? `Empate: ${pt[0]} × ${pt[1]}` : `🏆 Time ${nomeTime(pt[0] > pt[1] ? 0 : 1)} venceu: ${Math.max(...pt)} × ${Math.min(...pt)}`, pt[0] >= pt[1] ? '#4363d8' : '#e6194b');
+        }
         [...(estado ? estado.jogadores : [])].sort((a, b) => b.pontos - a.pontos)
           .forEach((j, i) => item($('resLista'), `${i + 1}º ${j.nome}: ${j.pontos} abates`, j.cor));
         $('oficina').hidden = true;

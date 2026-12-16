@@ -27,6 +27,16 @@ const passar = (s, seg) => { for (let t = 0; t < seg; t += 1 / 30) M.tick(s, 1 /
   assert.strictEqual(a.roubos, 1);
   assert(b.mk.stun > 0 && b.mk.vx > 200, 'sem empurrão');
 }
+{ // escudo: bater não derruba a banana nem empurra
+  const s = sala(2); const [a, b] = [s.jogadores.get(1), s.jogadores.get(2)];
+  Object.assign(a.mk, { x: 500, y: 2650, f: 1 }); Object.assign(b.mk, { x: 540, y: 2650, poder: 'escudo' });
+  s.banana.dono = 2;
+  b.input = { pega: true }; passar(s, .1); b.input = {};
+  assert(b.mk.escudo > 0, 'escudo não ligou');
+  a.input = { tiro: true }; passar(s, .1);
+  assert.strictEqual(s.banana.dono, 2, 'escudo não protegeu a banana');
+  assert.strictEqual(a.roubos, 0);
+}
 { // coco derruba quem carrega a banana
   const s = sala(1); const p = s.jogadores.get(1);
   Object.assign(p.mk, { x: 500, y: 2650 }); s.banana.dono = 1;

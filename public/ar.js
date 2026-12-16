@@ -187,9 +187,17 @@
     }
     const lista = estado.jogadores.slice().sort((a, b) => (a.id === eu) - (b.id === eu));
     if (j0 && j0.vivo && !j0.cai && estado.fase === 'luta') { const s = suaves.get(j0.id); previa({ ang }, s.x, s.y, Math.max(.12, j0.carga)); }
+    for (const [x, y, tipo] of estado.itens || []) { // poderes no chão
+      const pulso = 1 + Math.sin(tempo * 5) * .08;
+      ctx.fillStyle = '#ffffffcc'; ctx.beginPath(); ctx.arc(x, y, 26 * pulso, 0, 7); ctx.fill();
+      ctx.strokeStyle = tipo === 'forte' ? '#ff7a2e' : '#5aa8ff'; ctx.lineWidth = 4; ctx.stroke();
+      escrever(tipo === 'forte' ? '💨' : '⚓', x, y + 9, 26);
+    }
     for (const j of lista) {
       const s = suaves.get(j.id);
       jogador(j.id === eu ? { ...j, ang } : j, s.x, s.y, tempo, j.id === eu);
+      if (j.an) { ctx.strokeStyle = '#5aa8ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.x, s.y, 34, 0, 7); ctx.stroke(); }
+      if (j.fo) { ctx.strokeStyle = '#ff7a2e'; ctx.lineWidth = 4; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(s.x, s.y, 34, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     }
     desenharEfeitos(agora, dt);
     for (const j of lista) { // nomes e barra de carga

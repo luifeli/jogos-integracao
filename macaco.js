@@ -4,7 +4,8 @@
 const W = 1200, N_PLAT = 16, ESP = 150, TOPO = 250;
 const CHAO_Y = TOPO + N_PLAT * ESP, H = CHAO_Y + 80;
 const G = 2200, VEL = 280, PULO = 920, PULO_COM_BANANA = 860, ESPERA_S = 4;
-const PODERES = ['casca', 'coco', 'mola', 'grito'];
+const PODERES = ['casca', 'coco', 'mola', 'grito', 'escudo'];
+const ESCUDO_S = 5;
 const MOLA_S = 6, PULO_MOLA = 1300;
 const NIVEIS = { facil: { cada: .45, erra: .25 }, medio: { cada: .25, erra: .1 }, dificil: { cada: .12, erra: .02 } };
 
@@ -33,7 +34,7 @@ function comecar(sala, m) {
   const lista = [...sala.jogadores.values()];
   lista.forEach((p, i) => {
     p.pontos = 0; p.seg = 0; p.roubos = 0; p.input = {};
-    p.mk = { x: W * (i + 1) / (lista.length + 1), y: CHAO_Y, vx: 0, vy: 0, f: 1, chao: true, stun: 0, cd: 0, atq: 0, dropT: 0, tiroAnt: false, pegaAnt: false, poder: '', mola: 0 };
+    p.mk = { x: W * (i + 1) / (lista.length + 1), y: CHAO_Y, vx: 0, vy: 0, f: 1, chao: true, stun: 0, cd: 0, atq: 0, dropT: 0, tiroAnt: false, pegaAnt: false, poder: '', mola: 0, escudo: 0 };
   });
 }
 
@@ -47,6 +48,7 @@ function soltarBanana(sala, p, f) {
 // derruba a banana de quem foi atingido (se for o dono dela) e dá os 2 pontos de roubo ao autor
 function atingir(sala, autor, o, vx, vy, stun) {
   const m = o.mk;
+  if (m.escudo > 0) { sala.ev.push(['bloqueou', o.id, m.x | 0, m.y - 50 | 0]); return; } // escudo: nada acontece
   m.vx = vx; m.vy = vy; m.chao = false; m.stun = stun;
   if (sala.banana.dono === o.id) { soltarBanana(sala, o, vx > 0 ? 1 : -1); if (autor && autor !== o) { autor.roubos++; sala.ev.push(['roubo', autor.id, o.id, m.x | 0, m.y - 50 | 0]); } }
 }
@@ -58,6 +60,7 @@ function usarPoder(sala, p) {
   if (que === 'casca') sala.cascas.push({ x: m.x - m.f * 24, y: m.y, dono: p.id, arma: .6, vida: 25 });
   else if (que === 'coco') sala.tiros.push({ x: m.x + m.f * 30, y: m.y - 26, vx: m.f * 700, dono: p.id, vida: 1.1 });
   else if (que === 'mola') m.mola = MOLA_S;
+  else if (que === 'escudo') m.escudo = ESCUDO_S;
   else if (que === 'grito') {
     for (const o of sala.jogadores.values()) {
       if (o === p || !o.mk) continue;
@@ -83,7 +86,7 @@ function bater(sala, p) {
 
 function moverMacaco(sala, p, dt) {
   const m = p.mk, i = p.input || {}, leva = sala.banana.dono === p.id;
-  m.stun -= dt; m.cd -= dt; m.atq -= dt; m.dropT -= dt; m.mola -= dt;
+  m.stun -= dt; m.cd -= dt; m.atq -= dt; m.dropT -= dt; m.mola -= dt; m.escudo -= dt;
   if (m.stun <= 0) {
     const dir = (i.d ? 1 : 0) - (i.a ? 1 : 0);
     m.vx += (dir * VEL - m.vx) * Math.min(1, dt * 14);
@@ -171,6 +174,7 @@ function cocos(sala, dt) {
     for (const p of sala.jogadores.values()) {
       const m = p.mk;
       if (!m || m.stun > 0 || Math.abs(c.x - m.x) > 28 || Math.abs(c.y - (m.y - 22)) > 36) continue;
+      if (m.escudo > 0) { sala.ev.push(['bloqueou', p.id, m.x | 0, m.y - 50 | 0]); continue; }
       m.stun = 1; m.vy = -320; m.vx = (Math.random() - .5) * 300; m.chao = false;
       if (sala.banana.dono === p.id) soltarBanana(sala, p, m.vx > 0 ? 1 : -1);
       sala.ev.push(['coco', c.x | 0, c.y | 0, p.id]);
@@ -190,7 +194,7 @@ function pensar(sala, p, dt) {
   if (m.poder) { // usa o poder quando faz sentido
     const perto = [...sala.jogadores.values()].filter(q => q !== p && q.mk && Math.abs(q.mk.y - m.y) < 60).sort((a, c) => Math.abs(a.mk.x - m.x) - Math.abs(c.mk.x - m.x))[0];
     const dist = perto ? Math.abs(perto.mk.x - m.x) : 9999;
-    if ((m.poder === 'coco' && dist < 450 && (perto.mk.x - m.x) * m.f > 0) || (m.poder === 'grito' && dist < 200) || (m.poder === 'casca' && dist < 350 && Math.random() < .5) || (m.poder === 'mola' && sala.banana.y < m.y - 100)) d.pega = true;
+    if ((m.poder === 'coco' && dist < 450 && (perto.mk.x - m.x) * m.f > 0) || (m.poder === 'grito' && dist < 200) || (m.poder === 'casca' && dist < 350 && Math.random() < .5) || (m.poder === 'mola' && sala.banana.y < m.y - 100) || (m.poder === 'escudo' && (sala.banana.dono === p.id || dist < 120))) d.pega = true;
   }
   if (Math.random() < n.erra) return; // distraído
   const dd = dono(sala), eu = dd === p;
@@ -236,7 +240,7 @@ function tick(sala, dt, avisar) {
     banana: { x: b.x | 0, y: b.y | 0, dono: b.dono },
     cocos: sala.cocos.map(c => [c.x | 0, c.y | 0]),
     caixas: sala.caixas.map(c => [c.x | 0, c.y | 0]), cascas: sala.cascas.map(c => [c.x | 0, c.y | 0]), tiros: sala.tiros.map(t => [t.x | 0, t.y | 0]),
-    jogadores: lista.map(p => ({ id: p.id, nome: p.nome, cor: p.cor, x: p.mk.x | 0, y: p.mk.y | 0, vx: p.mk.vx | 0, f: p.mk.f, ch: p.mk.chao ? 1 : 0, st: p.mk.stun > 0 ? 1 : 0, at: p.mk.atq > 0 ? 1 : 0, po: p.mk.poder, mo: p.mk.mola > 0 ? 1 : 0, pontos: p.pontos, roubos: p.roubos })),
+    jogadores: lista.map(p => ({ id: p.id, nome: p.nome, cor: p.cor, x: p.mk.x | 0, y: p.mk.y | 0, vx: p.mk.vx | 0, f: p.mk.f, ch: p.mk.chao ? 1 : 0, st: p.mk.stun > 0 ? 1 : 0, at: p.mk.atq > 0 ? 1 : 0, po: p.mk.poder, mo: p.mk.mola > 0 ? 1 : 0, es: p.mk.escudo > 0 ? 1 : 0, pontos: p.pontos, roubos: p.roubos })),
   });
   if (sala.tempo <= 0) {
     sala.estado = 'fim';

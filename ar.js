@@ -1,12 +1,12 @@
 // Regras da Guerra de Ar (roda no servidor): todo mundo num tabuleiro redondo com uma arma de ar.
 // O sopro não machuca, só empurra. Quem passa da borda cai. O tabuleiro encolhe conforme a turma diminui.
 const ARENA = { w: 1600, h: 1000 }, CX = 800, CY = 500;
-const RAIO_MAX = 470, RAIO_MIN = 190, R_JOGADOR = 22;
+const RAIO_MAX = 640, RAIO_MIN = 300, R_JOGADOR = 22;
 const VEL = 250, CARGA_S = 0.9, QUEDA_S = 0.8, ESPERA_S = 3.5, FIM_RODADA_S = 3.5, LIMITE_S = 150;
 
 const raioPara = (emJogo, t) => {
-  const base = Math.min(RAIO_MAX, Math.max(RAIO_MIN, 100 + 48 * emJogo));
-  return base * Math.max(0.55, 1 - Math.max(0, t - 60) / 80); // passado 1 min, o tabuleiro aperta mesmo sem ninguém cair
+  const base = Math.min(RAIO_MAX, Math.max(RAIO_MIN, 200 + 60 * emJogo));
+  return base * Math.max(0.5, 1 - Math.max(0, t - 40) / 90); // passados 40 s, o tabuleiro aperta mesmo sem ninguém cair
 };
 const NIVEIS = { // erro: pontaria (rad); carga: força máxima que ele junta; cada: segundos entre sopros
   facil:   { erro: .35, carga: .4, cada: 1.6 },
@@ -30,6 +30,7 @@ function novaRodada(sala) {
   sala.rodada++;
   sala.fase = 'espera'; sala.espera = ESPERA_S;
   sala.t = 0; sala.vencedor = ''; sala.ev = [];
+  sala.itens = []; sala.itemT = 8;
   const lista = [...sala.jogadores.values()];
   sala.raio = raioPara(lista.length, 0);
   lista.forEach((p, i) => {
@@ -45,7 +46,8 @@ const angDif = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 function soprar(sala, p, forca) {
   const a = p.ar;
   forca = Math.max(0.12, Math.min(1, forca));
-  const alcance = 180 + 260 * forca, meio = 0.5 - 0.25 * forca, impulso = 260 + 760 * forca;
+  const alcance = 180 + 260 * forca, meio = 0.5 - 0.25 * forca, impulso = (240 + 680 * forca) * (a.forte ? 1.7 : 1);
+  a.forte = false;
   for (const o of emJogo(sala)) {
     if (o === p) continue;
     const dx = o.ar.x - a.x, dy = o.ar.y - a.y, d = Math.hypot(dx, dy);
@@ -53,7 +55,8 @@ function soprar(sala, p, forca) {
     const tolera = Math.asin(Math.min(1, R_JOGADOR / Math.max(d, R_JOGADOR)));
     if (angDif(Math.atan2(dy, dx), a.ang) > meio + tolera) continue;
     const f = 1 - 0.55 * Math.min(1, d / alcance); // de perto empurra mais
-    o.ar.vx += Math.cos(a.ang) * impulso * f; o.ar.vy += Math.sin(a.ang) * impulso * f;
+    const pesado = o.ar.ancora > 0 ? 0.35 : 1; // âncora: quase não sai do lugar
+    o.ar.vx += Math.cos(a.ang) * impulso * f * pesado; o.ar.vy += Math.sin(a.ang) * impulso * f * pesado;
     o.ar.ult = p.id; o.ar.ultT = 3;
   }
   a.vx -= Math.cos(a.ang) * 150 * forca; a.vy -= Math.sin(a.ang) * 150 * forca; // coice
@@ -89,7 +92,7 @@ function pensar(sala, p, dt) {
 // ---------- passo ----------
 function mover(sala, p, dt) {
   const a = p.ar, i = p.input || {};
-  a.ultT -= dt; a.cd -= dt;
+  a.ultT -= dt; a.cd -= dt; if (a.ancora > 0) a.ancora -= dt;
   if (a.cai) { // caindo: segue o embalo, encolhe e some
     a.cai += dt;
     a.x += a.vx * dt; a.y += a.vy * dt;
@@ -111,6 +114,25 @@ function mover(sala, p, dt) {
     if (autor && autor !== p) { autor.pontos++; autor.kos++; }
     sala.ev.push(['queda', a.x | 0, a.y | 0, p.id, autor ? autor.id : 0]);
   }
+}
+
+// poderes no tabuleiro: 'forte' (próximo sopro 70% mais forte) e 'ancora' (6 s quase imóvel)
+function itens(sala, dt) {
+  if ((sala.itemT -= dt) <= 0 && sala.itens.length < 2) {
+    const a = Math.random() * 2 * Math.PI, r = sala.raio * (0.25 + Math.random() * 0.4);
+    sala.itens.push({ x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r, tipo: Math.random() < 0.5 ? 'forte' : 'ancora' });
+    sala.itemT = 7;
+  }
+  sala.itens = sala.itens.filter(it => {
+    if (Math.hypot(it.x - CX, it.y - CY) > sala.raio - 20) return false; // o tabuleiro encolheu e deixou o item de fora
+    for (const p of emJogo(sala)) {
+      if (p.ar.cai || Math.hypot(p.ar.x - it.x, p.ar.y - it.y) > 36) continue;
+      if (it.tipo === 'forte') p.ar.forte = true; else p.ar.ancora = 6;
+      sala.ev.push(['item', it.x | 0, it.y | 0, it.tipo, p.id]);
+      return false;
+    }
+    return true;
+  });
 }
 
 function separar(sala) { // dois jogadores não ficam um dentro do outro
@@ -137,6 +159,7 @@ function tick(sala, dt, avisar) {
     sala.t += dt;
     lista.forEach(p => p.nivel && p.ar.vivo && !p.ar.cai && pensar(sala, p, dt));
     lista.forEach(p => p.ar.vivo && mover(sala, p, dt));
+    itens(sala, dt);
     separar(sala);
     const alvo = raioPara(Math.max(2, emJogo(sala).length), sala.t);
     sala.raio += Math.max(-70 * dt, Math.min(0, alvo - sala.raio)); // só encolhe, e devagar
@@ -147,10 +170,10 @@ function tick(sala, dt, avisar) {
   }
   avisar({
     t: 'estado', fase: sala.fase, espera: Math.max(0, sala.espera), rodada: sala.rodada, total: sala.total, vencedor: sala.vencedor,
-    raio: +sala.raio.toFixed(1), tempo: Math.max(0, LIMITE_S - sala.t), ev: sala.ev.splice(0),
+    itens: (sala.itens || []).map(i => [i.x | 0, i.y | 0, i.tipo]), raio: +sala.raio.toFixed(1), tempo: Math.max(0, LIMITE_S - sala.t), ev: sala.ev.splice(0),
     jogadores: lista.map(p => ({
       id: p.id, nome: p.nome, cor: p.cor, x: p.ar.x | 0, y: p.ar.y | 0, ang: +p.ar.ang.toFixed(2), carga: +p.ar.carga.toFixed(2),
-      cai: +p.ar.cai.toFixed(2), vivo: p.ar.vivo ? 1 : 0, pontos: p.pontos, kos: p.kos,
+      cai: +p.ar.cai.toFixed(2), vivo: p.ar.vivo ? 1 : 0, pontos: p.pontos, kos: p.kos, fo: p.ar.forte ? 1 : 0, an: p.ar.ancora > 0 ? 1 : 0,
     })),
   });
   if (sala.estado === 'fim') avisar({ t: 'fim', jogadores: lista.map(p => ({ nome: p.nome, cor: p.cor, pontos: p.pontos, kos: p.kos, vitorias: p.vitorias })) });

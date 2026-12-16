@@ -2,7 +2,7 @@
 (() => {
   const BARRA = 62;
   const teclas = { w: false, a: false, s: false, d: false, tiro: false, pega: false };
-  const ICONE = { casca: '🍌', coco: '🥥', mola: '🦘', grito: '📢' }, NOME_PODER = { casca: 'CASCA', coco: 'COCO', mola: 'SUPER PULO', grito: 'GRITO' };
+  const ICONE = { casca: '🍌', coco: '🥥', mola: '🦘', grito: '📢', escudo: '🛡️' }, NOME_PODER = { casca: 'CASCA', coco: 'COCO', mola: 'SUPER PULO', grito: 'GRITO', escudo: 'ESCUDO' };
   let estado = null, ativo = false, timer = null, antes = 0, camY = 0, tremor = 0, suaves = new Map(), camPronta = false, pops = [], faiscas = [], toque = false, ultimaBanana = 0;
   const analogico = { id: null, ox: 0, oy: 0 };
 
@@ -170,7 +170,7 @@
     const mundo = estado.mundo;
     let z = TW / mundo.w; if ((TH - BARRA) / z > mundo.h) z = (TH - BARRA) / mundo.h;
     const H = (TH - BARRA) / z;
-    const eu_ = estado.jogadores.find(j => j.id === eu), s0 = eu_ && suaves.get(eu_.id);
+    const eu_ = window.CAPA ? [...estado.jogadores].sort((a, b) => a.y - b.y)[0] : estado.jogadores.find(j => j.id === eu), s0 = eu_ && suaves.get(eu_.id); // CAPA: só o gerar-capas.js usa (câmera no macaco mais alto)
     const alvo = Math.max(0, Math.min(mundo.h - H, (s0 ? s0.y : mundo.chao) - H * .62));
     if (!camPronta) { camY = alvo; camPronta = true; } else camY += (alvo - camY) * (1 - Math.exp(-6 * dt));
 
@@ -195,6 +195,7 @@
       const k = 1 - Math.exp(-30 * dt);
       s.x = suave(s.x, j.x, k); s.y = suave(s.y, j.y, k);
       const leva = b.dono === j.id;
+      if (j.es) { ctx.strokeStyle = '#7fe3ffcc'; ctx.fillStyle = '#7fe3ff30'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y - 28, 40 + Math.sin(t * 8) * 2, 0, 7); ctx.fill(); ctx.stroke(); }
       if (j.mo) { ctx.fillStyle = '#7fe3ff55'; ctx.beginPath(); ctx.ellipse(s.x, s.y + 2, 24 + Math.sin(t * 20) * 3, 7, 0, 0, 7); ctx.fill(); }
       macaco(ctx, s.x, s.y, j.f, { andar: j.ch && Math.abs(j.vx) > 40 ? 1 : 0, ar: !j.ch, st: !!j.st, at: !!j.at, leva, cor: j.cor, t });
       if (leva) banana(ctx, s.x + j.f * 2, s.y - 78, t, false);
@@ -256,6 +257,7 @@
     }
     if (j && j.po) escrever(`${ICONE[j.po]} ${NOME_PODER[j.po]}  (E, Shift ou botão direito)`, TW / 2, TH - BARRA - 18, 20, '#7fe3ff');
     if (j && estado.espera <= 0 && b.dono === eu) escrever('VOCÊ ESTÁ COM A BANANA! Segure!', TW / 2, 76, 22, '#ffe14d');
+    else if (estado.espera <= 0 && !(j && j.po)) escrever('🍌 Segure a banana: 1 ponto por segundo · bata em quem está com ela: +2', TW / 2, TH - BARRA - 18, Math.min(17, TW / 38), '#ffffffcc', TW - 24); // dica fixa
   }
 
   function parar() {
@@ -285,6 +287,7 @@
           else if (tipo === 'coco') { faisca(ev[1], ev[2], '#7a4a22', 18, 420); tremor = 16; popup(ev[1], ev[2] - 30, 'COCO!', '#fff', 28); S.estouro?.(); }
           else if (tipo === 'caixa') { if (ev[1] === eu) popup(ev[3], ev[4], `${ICONE[ev[2]]} ${NOME_PODER[ev[2]]}!`, '#7fe3ff', 26); faisca(ev[3], ev[4] + 30, '#ffe14d', 12, 260); S.poder?.(); }
           else if (tipo === 'poder') { const q = m.jogadores.find(o => o.id === ev[1]); popup(ev[3], ev[4], `${ICONE[ev[2]]} ${NOME_PODER[ev[2]]}`, '#fff', 22); if (ev[2] === 'grito') { tremor = 20; faisca(ev[3], ev[4] + 20, '#fff', 30, 600); S.explosao?.(.8); } else S.sopro?.(.4); }
+          else if (tipo === 'bloqueou') { popup(ev[2], ev[3], '🛡️ BLOQUEOU!', '#7fe3ff', 26); S.poder?.(); }
           else if (tipo === 'escorregou') { popup(ev[2], ev[3] - 40, 'ESCORREGOU!', '#ffe14d', 30); faisca(ev[2], ev[3], '#ffd92e', 14, 300); S.queda?.(); }
           else if (tipo === 'volta') popup(600, 330, 'A banana voltou ao topo!', '#ffe14d', 28);
         }

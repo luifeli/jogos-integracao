@@ -14,7 +14,7 @@ const NIVEIS = {
 function pensar(sala, p, dt, { naParede, temVisao, arena }) {
   const n = NIVEIS[p.nivel], c = p.cabeca ||= { mirando: 0, lado: 1, troca: 0, destino: null, pausa: 0 };
   const dist = o => Math.hypot(o.x - p.x, o.y - p.y);
-  const alvo = [...sala.jogadores.values()].filter(o => o !== p && o.vida > 0).sort((a, b) => dist(a) - dist(b))
+  const alvo = [...sala.jogadores.values()].filter(o => o !== p && o.vida > 0 && !(sala.extras?.times && o.time === p.time)).sort((a, b) => dist(a) - dist(b))
     .find(o => dist(o) < n.alcance && temVisao(p, o));
 
   if ((c.troca -= dt) <= 0) { // de tempos em tempos muda o lado do desvio e a pontaria erra diferente
@@ -37,7 +37,7 @@ function pensar(sala, p, dt, { naParede, temVisao, arena }) {
     p.input.tiro = false;
     if (!c.destino || dist(c.destino) < 40 || (c.pausa += dt) > 5) {
       const poderes = sala.itens.filter(i => !i.armadilha && i.volta <= 0);
-      const inimigos = [...sala.jogadores.values()].filter(o => o !== p && o.vida > 0);
+      const inimigos = [...sala.jogadores.values()].filter(o => o !== p && o.vida > 0 && !(sala.extras?.times && o.time === p.time));
       const lista = poderes.length && Math.random() < 0.5 ? poderes : inimigos;
       c.destino = lista[Math.random() * lista.length | 0] || { x: Math.random() * arena.w, y: Math.random() * arena.h };
       c.pausa = 0;

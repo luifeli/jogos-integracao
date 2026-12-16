@@ -13,6 +13,22 @@ for (const nivel of Object.keys(BOTS.NIVEIS)) {
   assert(abates >= 5, nivel + ': bots não se acertam');
 }
 
+{ // times: tiro passa pelo colega e bots ainda acertam os adversários
+  const sala = { jogo: 'tinta', jogadores: new Map(), dono: 0 };
+  comecar(sala, { bots: 6, nivel: 'medio', minutos: 3, poderes: false, armadilhas: false, times: true });
+  const jog = [...sala.jogadores.values()];
+  assert(jog.every(p => p.time === 0 || p.time === 1) && jog.filter(p => p.time === 0).length === 3, 'times não foram divididos');
+  const [a, b] = jog.filter(p => p.time === 0), vida = b.vida;
+  Object.assign(a, { x: 300, y: 300 }); Object.assign(b, { x: 340, y: 300 });
+  sala.espera = 0; sala.tiros.push({ x: 310, y: 300, vx: 600, vy: 0, cor: a.cor, r: 6, dono: a.id, idade: 0 });
+  tickTinta(sala, 1 / 30);
+  assert.strictEqual(b.vida, vida, 'tiro machucou o colega de time');
+  for (let t = 0; t < 120; t += 1 / 30) tickTinta(sala, 1 / 30);
+  const abates = jog.reduce((s, p) => s + p.pontos, 0);
+  console.log('tinta times abates em 2 min:', abates);
+  assert(abates >= 3, 'bots de times não se acertam');
+}
+
 const tempos = {};
 for (const nivel of Object.keys(BOTS.NIVEIS)) {
   let soma = 0, n = 0;

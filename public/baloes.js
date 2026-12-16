@@ -54,6 +54,15 @@
   addEventListener('keydown', e => { const k = LADO[e.key.toLowerCase()]; if (ativo && k && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') { e.preventDefault(); andar.add(k); andou(); } });
   addEventListener('keyup', e => { const k = LADO[e.key.toLowerCase()]; if (k) { andar.delete(k); if (ativo) andou(); } });
   addEventListener('blur', () => { andar.clear(); if (ativo) andou(); });
+  // celular: dois botões grandes para andar de lado
+  const setas = [['◀', 'e', 'left'], ['▶', 'd', 'right']].map(([txt, lado, pos]) => {
+    const b = document.createElement('button');
+    b.textContent = txt; b.hidden = true;
+    b.style.cssText = `position:fixed;bottom:84px;${pos}:14px;width:76px;height:76px;border-radius:50%;font-size:30px;z-index:5;touch-action:none;opacity:.85`;
+    const liga = v => e => { e.preventDefault(); v ? andar.add(lado) : andar.delete(lado); andou(); };
+    b.addEventListener('pointerdown', liga(true)); b.addEventListener('pointerup', liga(false)); b.addEventListener('pointercancel', liga(false)); b.addEventListener('pointerleave', liga(false));
+    document.body.append(b); return b;
+  });
   tela.addEventListener('pointerup', soltar);
   tela.addEventListener('pointercancel', () => { estilingue.de = null; apertou = 0; });
 
@@ -258,6 +267,7 @@
   jogos.baloes = {
     iniciar() { andar.clear(); dirEnviada = 0;
       if (ativo) return;
+      setas.forEach(b => { b.hidden = !celular; });
       ativo = true; estado = null; textos = []; pedacos = []; rastros = []; apertou = 0; recarga = 0; tremor = 0; clarao = 0; paisagem.width = 0;
       tela.style.display = 'block';
       $('mudo').hidden = false;
@@ -278,7 +288,7 @@
           if (sou && tipo === 'dourado') { espalhar(x, y, '#fff3a0', 18, 320, 400); S.poder?.(); }
         }
       } else if (m.t === 'fim') {
-        ativo = false; estilingue.de = null; apertou = 0;
+        ativo = false; estilingue.de = null; apertou = 0; setas.forEach(b => { b.hidden = true; });
         tela.style.display = 'none';
         $('mudo').hidden = true;
         $('resTitulo').textContent = 'Fim de partida';

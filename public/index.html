@@ -89,7 +89,7 @@
   #treino { width: 100%; border-radius: 10px; display: block; margin: 6px 0 10px; }
   #roboPronto { position: static; }
   @media (max-width: 700px) { .oficina-cols { grid-template-columns: 1fr; } }
-  @media (max-height: 520px) { #blocos { max-height: 30vh; } #dicaAba { display: none; } }
+  @media (max-height: 520px) { #blocos { max-height: 30vh; } #dicaAba, #comoRobo { display: none; } }
 
   ul, ol { list-style: none; padding: 0; margin: 0; }
   li { padding: 9px 12px; margin-bottom: 6px; background: var(--campo); border-radius: 10px; border-left: 4px solid var(--cor, transparent); }
@@ -176,6 +176,42 @@
 #abertas { margin-top: 14px; } #abertas h3 { margin: 0 0 6px; font-size: 14px; }
 #salasAbertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 #salasAbertas li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,.07); font-size: 13px; }
+
+/* visual da página inicial: capas grandes em 2x (nítidas), cartões alinhados, destaque do jogo único */
+#menu { width: min(1120px, 95vw); padding: 34px 36px; }
+#menu h1 { font-size: 36px; letter-spacing: -1px; background: linear-gradient(90deg, #fff, #ffd98a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#menu .sub { font-size: 16px; margin-bottom: 22px; }
+.jogos { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; margin: 14px 0 24px; }
+.jogo { display: flex; flex-direction: column; border: 1px solid var(--linha); box-shadow: 0 10px 28px #0006; transition: transform .15s, border-color .15s, box-shadow .15s; }
+.jogo:hover { transform: translateY(-4px); border-color: var(--destaque); box-shadow: 0 16px 36px #000a; }
+.jogo canvas { height: auto; aspect-ratio: 2 / 1; border-bottom: 1px solid var(--linha); }
+.jogo > span { flex: 1; display: flex; flex-direction: column; padding: 14px 16px 16px; }
+.jogo b { font-size: 19px; letter-spacing: -.2px; margin-bottom: 4px; }
+.jogo small { line-height: 1.35; min-height: 2.7em; }
+.jogo .top { margin-top: 10px; }
+.jogo em { margin-top: auto; display: block; text-align: center; padding: 9px; border-radius: 9px; font-weight: 800; color: #1c1300; background: linear-gradient(180deg, #ffc94d, #f59e0b); }
+.jogo .top + em, .jogo .top:empty + em { margin-top: 12px; }
+.jogo > span > .top { margin-bottom: 12px; }
+/* página de um jogo só: capa, título com brilho, botão grande (cada jogo tem sua cor) */
+body.unico { background: radial-gradient(900px 520px at 50% -8%, color-mix(in srgb, var(--destaque) 38%, #0b1020) 0, transparent 70%), linear-gradient(#0d1226, #05060d); }
+body.unico #menu { display: flex; flex-direction: column; align-items: stretch; width: min(480px, 92vw); background: none; border: 0; box-shadow: none; padding: 8px; overflow-x: hidden; }
+body.unico .jogos, body.unico .jogo { display: contents; }
+body.unico .jogo canvas { order: -3; width: 100%; border: 1px solid color-mix(in srgb, var(--destaque) 45%, transparent); border-radius: 18px; box-shadow: 0 0 22px color-mix(in srgb, var(--destaque) 30%, transparent), 0 10px 22px #0008; margin: 12px 0 22px; }
+body.unico #menu h1 { order: -2; text-align: center; text-transform: uppercase; font-size: 40px; font-weight: 900; letter-spacing: 1px; background: none; color: #f2f5ff; text-shadow: 0 0 24px #fff3; }
+body.unico #menu h1 span { color: var(--destaque); text-shadow: 0 0 26px color-mix(in srgb, var(--destaque) 70%, transparent); }
+body.unico #menu .sub { order: -1; text-align: center; margin: 6px 0 20px; }
+body.unico .opcoes { grid-template-columns: 1fr; }
+body.unico .jogo small, body.unico .jogo b, body.unico .jogo .top { display: none; }
+body.unico .jogo em { order: 1; width: 100%; margin: 0 0 14px; padding: 15px; border-radius: 14px; font-size: 19px; text-transform: uppercase; letter-spacing: 1px; background: var(--destaque); color: #06101c; box-shadow: 0 0 34px color-mix(in srgb, var(--destaque) 55%, transparent); cursor: pointer; }
+body.unico .entrar { order: 2; border-top: 0; padding-top: 0; }
+body.unico #abertas { order: 3; } body.unico #erro { order: 0; margin: 0 0 10px; } body.unico #links { order: 4; }
+.opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; } @media (max-width: 700px) { .opcoes { grid-template-columns: 1fr; } }
+body.unico .jogo small { font-size: 15px; min-height: 0; }
+body.unico .jogo em { font-size: 17px; padding: 12px; }
+body.unico #menu h1 { text-align: center; } body.unico #menu .sub { text-align: center; }
+@media (max-height: 520px) { .jogo canvas { height: 62px; aspect-ratio: auto; } #menu { padding: 14px 18px; } }
+@media (max-width: 600px) { #menu { padding: 20px 16px; } #menu h1 { font-size: 26px; } }
+#nome.falta { border-color: #ff6b61; box-shadow: 0 0 0 3px #ff6b6155; animation: balanca .35s; } @keyframes balanca { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 </style>
 </head>
 <body>
@@ -185,9 +221,12 @@
 <div class="painel" id="menu">
   <h1>Jogos de Integração</h1>
   <p class="sub" id="sub">Escolha um jogo, crie a sala e passe o código para a equipe.</p>
+  <div class="opcoes">
   <label class="campo">Seu nome<input id="nome" placeholder="Como o time te chama" maxlength="14"></label>
-  <div id="abertas"><h3>🌐 Salas abertas para entrar</h3><ul id="salasAbertas"></ul></div>
   <label class="campo">Ao criar uma sala<select id="publica"><option value="0">🔒 Privada: só entra com código ou link</option><option value="1">🌐 Pública: aparece na lista de salas abertas</option></select></label>
+  </div>
+  <p id="geral" hidden style="margin:12px 0 0;padding:10px 14px;border-radius:12px;background:#ffb21a1a;border:1px solid #ffb21a44;font-size:14px"></p>
+  <div id="abertas"><h3>🌐 Salas abertas para entrar</h3><ul id="salasAbertas"></ul></div>
   <div class="jogos">
     <button class="jogo" data-criar="tinta"><canvas id="arteTinta" width="480" height="240"></canvas><span><b>Guerra de Tinta</b><small>Paintball todos contra todos, com poderes e armadilhas</small><em>Criar sala →</em><i class="top" data-top="tinta"></i></span></button>
     <button class="jogo" data-criar="queimada"><canvas id="arteQueimada" width="480" height="240"></canvas><span><b>Bola Queimada</b><small>Time Azul contra Time Vermelho, com várias bolas</small><em>Criar sala →</em><i class="top" data-top="queimada"></i></span></button>
@@ -215,6 +254,7 @@
       <ul id="lista"></ul>
       <div id="veiculos" class="escolhas"></div>
       <div id="times"><button data-time="0" style="--cor:#2f6fed">Time Azul</button><button data-time="1" style="--cor:#e0393e">Time Vermelho</button><button id="sortear">🎲 Sortear times</button></div>
+      <div id="nomesT" class="linha" hidden style="margin-top:8px"><input id="nomeTA" maxlength="14" placeholder="Nome do time 1 (Azul)"><input id="nomeTB" maxlength="14" placeholder="Nome do time 2 (Vermelho)"></div>
     </section>
     <section class="cartao">
       <h3>Configuração</h3>
@@ -228,6 +268,7 @@
           <label class="campo">Duração<select id="minutos"><option value="2">2 minutos</option><option value="3" selected>3 minutos</option><option value="5">5 minutos</option></select></label>
           <label class="chave">Poderes especiais no mapa<input type="checkbox" id="poderes" checked></label>
           <label class="chave">Armadilhas no cenário<input type="checkbox" id="armadilhas" checked></label>
+          <label class="chave">Jogar em times<input type="checkbox" id="timesT"></label>
         </div>
         <div id="opQueimada">
           <label class="campo">Tempo de cada rodada<select id="rodada"><option value="60">1 minuto</option><option value="120" selected>2 minutos</option><option value="180">3 minutos</option></select></label>
@@ -290,6 +331,7 @@
 
 <div class="painel" id="oficinaRobo" hidden>
   <div class="topo"><div><small id="roboProntos"></small><h2 id="roboTempo">Monte seu robô</h2></div><small id="roboUltimo"></small></div>
+  <p id="comoRobo" style="margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#ffb21a1f;border:1px solid #ffb21a55;font-size:14px"><b>Como funciona:</b> 1) escolha um modelo pronto à direita ou monte blocos; 2) a aba <b>Rotina</b> roda sempre e as outras reagem a eventos (ver inimigo, levar tiro…); 3) veja o treino e aperte <b>Robô pronto!</b>. São 3 batalhas, e entre elas você ajusta o programa.</p>
   <div class="oficina-cols">
     <section class="cartao esquerda">
       <div id="abas"></div>
@@ -319,6 +361,7 @@
 <button class="pedal" id="freio" style="left:20px">FREIO<span class="teclas"><br>← A</span></button>
 <button class="pedal" id="gas" style="right:20px">ACELERA<span class="teclas"><br>→ D</span></button>
 
+<script>document.querySelectorAll(".jogo canvas").forEach(c => { c.width = 960; c.height = 480; c.getContext("2d").scale(2, 2); }); // capas em 2x: nítidas</script>
 <script src="fisica.js"></script>
 <script src="desenho.js"></script>
 <script src="som.js"></script>
@@ -343,13 +386,17 @@ const SLUG = location.pathname.replace(/^\/|\/$/g, '');
 let unico = null;
 fetch('/jogos.json').then(r => r.json()).then(({ ativos }) => {
   unico = ativos.length === 1 ? ativos[0] : ativos.includes(SLUG) ? SLUG : null;
+  document.body.classList.toggle('unico', !!unico);
   document.querySelectorAll('[data-criar]').forEach(b => { b.hidden = !ativos.includes(b.dataset.criar) || (unico && b.dataset.criar !== unico); });
-  if (unico) { document.querySelector('#menu h1').textContent = TITULOS[unico]; $('sub').textContent = 'Crie uma sala e passe o código ou o link para a equipe.'; document.title = TITULOS[unico]; }
+  if (unico) { const ACC = { tinta: '#ff5a7a', queimada: '#ffb02e', baloes: '#6ee87f', luta: '#b783ff', ar: '#4fe3ff', macaco: '#ffd23f', robos: '#7fa6ff', corrida: '#ff8248' };
+    document.body.style.setProperty('--destaque', ACC[unico]);
+    const pal = TITULOS[unico].split(' '), h1 = document.querySelector('#menu h1'), ult = document.createElement('span');
+    ult.textContent = pal.pop(); h1.replaceChildren(pal.join(' ') + ' ', ult); $('sub').textContent = document.querySelector(`[data-criar=${unico}] small`).textContent; document.title = TITULOS[unico]; }
   else if (ativos.length > 1) {
     $('links').hidden = false;
     $('links').replaceChildren('Links diretos de cada jogo: ', ...ativos.flatMap((j, i) => { const a = document.createElement('a'); a.href = '/' + j; a.textContent = TITULOS[j]; return i ? [' · ', a] : [a]; }));
   }
-  carregarSalas();
+  carregarSalas(); if (typeof desenharTop === 'function') desenharTop();
 }).catch(() => {});
 let ranking = {}; // melhores pontuações de cada jogo, vindas do servidor
 let rede = '', ws, eu = 0, sala = null, arena, paredes, fases = [];
@@ -372,6 +419,14 @@ const botao = (pai, texto, acao) => {
   return b;
 };
 
+// sem nome não entra: avisa, destaca o campo e leva o cursor para ele
+function semNome() {
+  if ($('nome').value.trim()) { $('erro').textContent = ''; $('nome').classList.remove('falta'); return false; }
+  $('erro').textContent = '✋ Escolha um nome antes de jogar: digite como a equipe vai te chamar.';
+  $('nome').classList.remove('falta'); void $('nome').offsetWidth; $('nome').classList.add('falta');
+  $('nome').scrollIntoView?.({ block: 'center' }); $('nome').focus();
+  return true;
+}
 function conectar(msg) {
   msg.nome = $('nome').value;
   if (ws) ws.close();
@@ -380,8 +435,8 @@ function conectar(msg) {
   ws.onmessage = e => receber(JSON.parse(e.data));
   ws.onclose = () => { if (sala) { alert('Conexão perdida'); location.reload(); } };
 }
-document.querySelectorAll('[data-criar]').forEach(b => b.onclick = () => { telaCheia(); conectar({ t: 'criar', jogo: b.dataset.criar, publica: $('publica').value === '1' }); });
-$('entrar').onclick = () => { telaCheia(); conectar({ t: 'entrar', codigo: $('codigo').value }); };
+document.querySelectorAll('[data-criar]').forEach(b => b.onclick = () => { if (semNome()) return; telaCheia(); conectar({ t: 'criar', jogo: b.dataset.criar, publica: $('publica').value === '1' }); });
+$('entrar').onclick = () => { if (semNome()) return; telaCheia(); conectar({ t: 'entrar', codigo: $('codigo').value }); };
 
 async function carregarSalas() {
   if (sala || $('menu').hidden) return;
@@ -392,7 +447,7 @@ async function carregarSalas() {
       const li = document.createElement('li'), b = document.createElement('button');
       li.textContent = `${TITULOS[s.jogo]} · ${s.dono || '?'} · ${s.n} jogando${s.estado === 'lobby' ? '' : ' (em andamento)'} `;
       b.textContent = 'Entrar';
-      b.onclick = () => { telaCheia(); conectar({ t: 'entrar', codigo: s.codigo }); };
+      b.onclick = () => { if (semNome()) return; telaCheia(); conectar({ t: 'entrar', codigo: s.codigo }); };
       li.append(b); return li;
     }));
   } catch {}
@@ -414,6 +469,12 @@ const lista = (top, n, meuNome) => {
   return ol;
 };
 function desenharTop() {
+  // campeonato geral: em cada jogo o 1º ganha 5 pontos, o 2º 4... e soma tudo por nome
+  const soma = {};
+  for (const l of Object.values(ranking)) (l || []).slice(0, 5).forEach((r, i) => { soma[r.nome] = (soma[r.nome] || 0) + 5 - i; });
+  const placar = Object.entries(soma).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  $('geral').hidden = unico || placar.length < 2;
+  $('geral').textContent = '🏆 Campeonato geral: ' + placar.map(([n, p], i) => `${i + 1}º ${n} (${p})`).join(' · ');
   document.querySelectorAll('[data-top]').forEach(e => {
     const t = ranking[e.dataset.top];
     e.textContent = t?.length ? `🏆 Recorde: ${t[0].nome} · ${t[0].pontos} pts` : '🏆 Sem recorde: seja o primeiro!';
@@ -469,6 +530,11 @@ function atualizarSala(s) {
   $('opTinta').hidden = s.jogo !== 'tinta';
   $('opQueimada').hidden = !queimada;
   $('times').hidden = !queimada;
+  const emTimes = queimada || (s.jogo === 'tinta' && $('timesT').checked);
+  $('nomesT').hidden = !dono || !emTimes;
+  const nt = s.nomesTimes || ['Azul', 'Vermelho'];
+  document.querySelectorAll('[data-time]').forEach(b => { b.textContent = 'Time ' + nt[+b.dataset.time]; });
+  for (const [id, i] of [['nomeTA', 0], ['nomeTB', 1]]) if (document.activeElement !== $(id)) $(id).value = nt[i] === ['Azul', 'Vermelho'][i] ? '' : nt[i];
   $('sortear').hidden = !dono;
   const baloes = s.jogo === 'baloes';
   $('opBaloes').hidden = !baloes;
@@ -512,6 +578,9 @@ function atualizarSala(s) {
 
 $('voltar').onclick = () => { $('resRanking').replaceChildren(); mostrar('lobby'); };
 document.querySelectorAll('[data-time]').forEach(b => b.onclick = () => enviar({ t: 'time', v: +b.dataset.time }));
+const enviarNomesTimes = () => enviar({ t: 'nomesTimes', v: [$('nomeTA').value, $('nomeTB').value] });
+$('nomeTA').oninput = $('nomeTB').oninput = enviarNomesTimes;
+$('timesT').onchange = () => { $('nomesT').hidden = !(sala && sala.dono === eu && $('timesT').checked); };
 $('sortear').onclick = () => enviar({ t: 'sortear' });
 $('cod').onclick = async () => {
   try { await navigator.clipboard.writeText(sala.codigo); $('cod').setAttribute('data-dica', 'COPIADO!'); }
@@ -645,7 +714,7 @@ $('sair').onclick = () => {
   location.href = location.pathname; // sem o ?sala= do convite
 };
 try { $('nome').value = sessionStorage.getItem('nome') || ''; } catch {}
-$('comecar').onclick = () => enviar(sala.jogo === 'macaco' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoM').value } : sala.jogo === 'ar' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadasAr').value } : sala.jogo === 'luta' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadas').value, segundos: +$('duracaoL').value } : sala.jogo === 'robos' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, montagem: +$('montagem').value } : sala.jogo === 'baloes' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoB').value, especiais: $('especiais').checked, vento: $('vento').checked } : sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
+$('comecar').onclick = () => enviar(sala.jogo === 'macaco' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoM').value } : sala.jogo === 'ar' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadasAr').value } : sala.jogo === 'luta' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadas').value, segundos: +$('duracaoL').value } : sala.jogo === 'robos' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, montagem: +$('montagem').value } : sala.jogo === 'baloes' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoB').value, especiais: $('especiais').checked, vento: $('vento').checked } : sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, times: $("timesT").checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
 
 const desenharFases = () => {
   $('fases').replaceChildren();

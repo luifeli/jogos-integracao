@@ -31,6 +31,9 @@ try { Object.assign(URLS, JSON.parse(process.env.JOGO_URLS || '{}')); } catch { 
 
 const server = http.createServer((req, res) => {
   const [caminho, busca = ''] = req.url.split('?');
+  if (/^\/capas\/[a-z]+(-larga)?\.jpg$/.test(caminho)) { // fotos dos jogos (gerar-capas.js)
+    return fs.createReadStream(path.join(__dirname, 'public', caminho)).on('error', () => { res.writeHead(404); res.end('404'); }).once('open', () => res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600' })).pipe(res);
+  }
   if (process.env.HUB) {
     if (caminho === '/jogos.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ urls: URLS })); }
     if (caminho !== '/') { res.writeHead(404); return res.end('404'); }
@@ -58,7 +61,7 @@ const enviar = (p, msg) => { if (p.ws.readyState === 1) p.ws.send(JSON.stringify
 const todos = (sala, msg) => sala.jogadores.forEach(p => enviar(p, msg));
 const publico = p => ({ bot: !!p.nivel, id: p.id, nome: p.nome, cor: p.cor, veiculo: p.veiculo, time: p.time, pontos: p.pontos, up: p.up, creditos: p.creditos, pronto: !!p.pronto });
 const lobby = sala => todos(sala, {
-  t: 'sala', codigo: sala.codigo, publica: sala.publica, jogo: sala.jogo, fixo: sala.fixo, estado: sala.estado, dono: sala.dono,
+  t: 'sala', nomesTimes: sala.nomesTimes || ['Azul', 'Vermelho'], codigo: sala.codigo, publica: sala.publica, jogo: sala.jogo, fixo: sala.fixo, estado: sala.estado, dono: sala.dono,
   jogadores: [...sala.jogadores.values()].map(publico),
 });
 
@@ -134,6 +137,7 @@ function explodir(sala, g, manchas) {
   for (const p of sala.jogadores.values()) {
     const d = Math.hypot(p.x - g.x, p.y - g.y);
     if (p.vida <= 0 || d > GRANADA.raio || !temVisao(g, p)) continue;
+    if (sala.extras?.times && autor && p !== autor && p.time === autor.time) continue; // time não se machuca
     if (p.escudo) { p.escudo = false; enviar(p, { t: 'escudo' }); continue; }
     manchas.push([p.x | 0, p.y | 0, g.cor]);
     if (autor) for (const q of new Set([autor, p])) enviar(q, { t: 'acerto', frase: autor.frase, levou: q === p });
@@ -249,8 +253,9 @@ function tickTinta(sala, dt) {
       t.x += t.vx * dt / 3; t.y += t.vy * dt / 3;
       if (naParede(t.x, t.y, 5)) { if (!t.fofo) manchas.push([t.x | 0, t.y | 0, t.cor]); return false; }
       for (const p of sala.jogadores.values()) {
-        if (p.id === t.dono || p.vida <= 0 || Math.hypot(p.x - t.x, p.y - t.y) > 16 + t.r) continue;
         const autor = sala.jogadores.get(t.dono);
+        if (p.id === t.dono || p.vida <= 0 || Math.hypot(p.x - t.x, p.y - t.y) > 16 + t.r) continue;
+        if (sala.extras?.times && autor && p.time === autor.time) continue; // o tiro passa pelo colega
         const envolvidos = autor ? [autor, p] : [p];
         if (t.fofo) { envolvidos.forEach(q => enviar(q, { t: 'fofo' })); return false; }
         if (p.escudo) { p.escudo = false; envolvidos.forEach(q => enviar(q, { t: 'escudo' })); return false; }
@@ -275,7 +280,7 @@ function tickTinta(sala, dt) {
     itens: sala.itens.filter(i => i.volta <= 0).map(i => [i.x | 0, i.y | 0, i.tipo]),
     tiros: sala.tiros.map(t => [t.x | 0, t.y | 0, t.cor, t.r, t.fofo ? 1 : 0, decimo(t.idade += dt)]),
     jogadores: [...sala.jogadores.values()].map(p => ({
-      id: p.id, nome: p.nome, cor: p.cor, x: p.x | 0, y: p.y | 0, ang: p.input.ang, vida: p.vida, pontos: p.pontos,
+      id: p.id, nome: p.nome, cor: p.cor, time: p.time, x: p.x | 0, y: p.y | 0, ang: p.input.ang, vida: p.vida, pontos: p.pontos,
       gran: p.gran, escudo: p.escudo, ef: Object.fromEntries(Object.entries(p.ef).map(([k, v]) => [k, decimo(v)])),
       drone: p.ef.drone && p.drone ? [p.drone.x | 0, p.drone.y | 0] : null,
     })),
@@ -397,7 +402,11 @@ function comecar(sala, m) {
     sala.tiros = [];
     sala.disparos = []; sala.granadas = []; sala.explosoes = []; sala.sons = [];
     sala.itens = [];
-    sala.extras = { poderes: !!m.poderes, armadilhas: !!m.armadilhas };
+    sala.extras = { poderes: !!m.poderes, armadilhas: !!m.armadilhas, times: !!m.times };
+    [...sala.jogadores.values()].forEach((p, i) => { // times: azul e vermelho, em ordem alternada
+      p.corSolo ||= p.cor;
+      if (sala.extras.times) { p.time = i % 2; p.cor = p.time ? '#e6194b' : '#4363d8'; } else p.cor = p.corSolo;
+    });
     sala.espera = m.poderes || m.armadilhas ? 12 : 3; // tempo maior para ler a explicação
     sala.jogadores.forEach(p => nascer(sala, p));
     espalhar(sala, sala.extras.poderes, sala.extras.armadilhas);
@@ -452,6 +461,7 @@ wss.on('connection', ws => {
 
     if (!sala) {
       if (m.t !== 'criar' && m.t !== 'entrar') return;
+      if (!String(m.nome || '').trim()) return enviar(p, { t: 'erro', msg: 'Escolha um nome antes de jogar' });
       let s;
       if (m.t === 'criar') {
         let codigo;
@@ -467,7 +477,7 @@ wss.on('connection', ws => {
         if (s.jogadores.size >= 32) return enviar(p, { t: 'erro', msg: 'Sala cheia' });
       }
       sala = s;
-      p.nome = String(m.nome || '').trim().slice(0, 14) || 'Jogador ' + p.id;
+      p.nome = String(m.nome).trim().slice(0, 14);
       p.cor = corLivre(sala);
       p.time = Q.menorTime(sala);
       sala.jogadores.set(p.id, p);
@@ -480,7 +490,10 @@ wss.on('connection', ws => {
     }
 
     const dono = sala.dono === p.id;
-    if (m.t === 'comecar' && dono && (sala.estado === 'lobby' || sala.estado === 'fim')) comecar(sala, m);
+    if (m.t === 'nomesTimes' && dono && Array.isArray(m.v)) { // dono escolhe o nome dos dois times (queimada e tinta em times)
+      sala.nomesTimes = [0, 1].map(i => String(m.v[i] || '').trim().slice(0, 14) || ['Azul', 'Vermelho'][i]);
+      lobby(sala);
+    } else if (m.t === 'comecar' && dono && (sala.estado === 'lobby' || sala.estado === 'fim')) comecar(sala, m);
     else if (m.t === 'input' && sala.estado === 'jogando') {
       p.input = { w: !!m.w, a: !!m.a, s: !!m.s, d: !!m.d, tiro: !!m.tiro, pega: !!m.pega, gr: !!m.gr, dg: Number.isFinite(m.dg) ? m.dg : 400, forca: Number.isFinite(m.forca) ? Math.max(0, Math.min(1, m.forca)) : null, ang: Number.isFinite(m.ang) ? m.ang : 0 };
     } else if (m.t === 'estilo') {

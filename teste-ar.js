@@ -33,6 +33,18 @@ const luta = s => { s.fase = 'luta'; s.espera = 0; };
   assert.strictEqual(p1.pontos, 1 + 3, 'ponto do K.O. + rodada');
   assert.strictEqual(s.fase, 'fimRodada');
 }
+{ // poderes: pegar 'forte' deixa o próximo sopro mais forte; 'ancora' quase não deixa empurrar
+  const s = sala(2); luta(s);
+  const [p1, p2] = [s.jogadores.get(1), s.jogadores.get(2)];
+  Object.assign(p1.ar, { x: 700, y: 500, ang: 0 }); Object.assign(p2.ar, { x: 800, y: 500 });
+  s.itens = [{ x: 700, y: 500, tipo: 'forte' }]; passar(s, .05);
+  assert(p1.ar.forte, 'não pegou o poder');
+  Ar.soprar(s, p1, 1);
+  const forte = p2.ar.vx; assert(forte > 900, 'sopro forte fraco ' + forte);
+  assert(!p1.ar.forte, 'poder não acabou');
+  p2.ar.vx = 0; p2.ar.ancora = 6; Ar.soprar(s, p1, 1);
+  assert(p2.ar.vx < forte / 3, 'âncora não segurou');
+}
 { // o tabuleiro encolhe quando gente cai e não cresce
   assert(Ar.raioPara(8, 0) > Ar.raioPara(3, 0));
   const s = sala(6); luta(s); const r0 = s.raio;

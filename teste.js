@@ -120,6 +120,21 @@ const cliente = () => new Promise(ok => {
 
 srv.stdout.once('data', async () => {
   try {
+    { // sem nome não entra; dono escolhe o nome dos times, convidado não
+      const c = await cliente();
+      c.envia({ t: 'criar', jogo: 'queimada', nome: '   ' });
+      assert((await c.espera('erro')).msg.includes('nome'), 'aceitou entrar sem nome');
+      const a = await cliente(), b = await cliente();
+      a.envia({ t: 'criar', jogo: 'queimada', nome: 'Ana' });
+      const { codigo } = await a.espera('sala');
+      b.envia({ t: 'entrar', codigo, nome: 'Beto' }); await b.espera('sala');
+      a.envia({ t: 'nomesTimes', v: ['Tigres', '  '] });
+      let r; do r = await b.espera('sala'); while (r.nomesTimes[0] !== 'Tigres');
+      assert.deepStrictEqual(r.nomesTimes, ['Tigres', 'Vermelho']);
+      b.envia({ t: 'nomesTimes', v: ['Hacker', 'X'] }); a.envia({ t: 'sortear' });
+      r = await b.espera('sala'); assert.strictEqual(r.nomesTimes[0], 'Tigres', 'convidado mudou o nome do time');
+      [a, b, c].forEach(w => w.close());
+    }
     for (const jogo of ['tinta', 'corrida']) {
       const a = await cliente(), b = await cliente();
       a.envia({ t: 'criar', jogo, nome: 'Ana' });
