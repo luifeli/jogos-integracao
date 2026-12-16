@@ -504,6 +504,8 @@ wss.on('connection', ws => {
       Robos.mensagem(sala, p, m);
     } else if (sala.jogo === 'luta') {
       if (m.t === 'tec') Luta.tecla(sala, p, m.k, m.v);
+      else if (m.t === 'torcida') Luta.torcer(sala, p, m.e);
+      else if (m.t === 'aposta') Luta.apostar(sala, p, m.em);
     } else if (sala.jogo === 'baloes') {
       if (m.t === 'flecha' && Number.isFinite(m.ang) && Number.isFinite(m.forca)) B.atirar(sala, p, m.ang, m.forca);
       else if (m.t === 'mov' && (m.dir === -1 || m.dir === 0 || m.dir === 1)) p.dir = m.dir;

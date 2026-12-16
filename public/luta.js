@@ -8,6 +8,64 @@
   let estado = null, ativo = false, antes = 0, tremor = 0, clarao = 0, ajuda = true;
   let fatAte = 0, pops = [], faiscas = [], ondas = [], suaves = new Map(), parada = 0, pendente = null;
   const apertadas = new Set();
+
+  // ---------- torneio: quem não está lutando assiste, torce e aposta ----------
+  const EMOJIS = ['👏', '🔥', '😱', '🎉'];
+  let torcidas = [], anuncio = null, minhaAposta = 0;
+  const caixa = document.createElement('div');
+  caixa.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:74px;z-index:6;display:none;flex-direction:column;align-items:center;gap:8px;max-width:96vw';
+  const fila = () => { const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center'; caixa.append(d); return d; };
+  const linhaAposta = fila(), linhaEmoji = fila();
+  const botao = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.style.cssText = 'font-size:20px;padding:8px 14px'; b.onclick = e => { fn(); e.currentTarget.blur(); }; return b; };
+  const apostaBtns = [0, 1].map(i => botao('', () => { const id = estado?.chave?.atual?.[i]; if (id) { enviar({ t: 'aposta', em: id }); minhaAposta = id; } }));
+  linhaAposta.append(...apostaBtns);
+  linhaEmoji.append(...EMOJIS.map((e, i) => botao(e, () => enviar({ t: 'torcida', e: i }))));
+  document.body.append(caixa);
+  // sou espectador quando há torneio e não estou no confronto atual
+  const espectador = () => !!(estado?.torneio && estado.chave?.atual && !estado.chave.atual.slice(0, 2).includes(eu));
+  const nomeDe = id => estado?.chave?.nomes?.[id]?.[0] || (id ? '?' : 'folga');
+  function atualizarCaixa() {
+    const ver = ativo && espectador();
+    caixa.style.display = ver ? 'flex' : 'none';
+    if (!ver) return;
+    const apostando = estado.fase === 'chave' || estado.fase === 'espera';
+    linhaAposta.style.display = apostando ? 'flex' : 'none';
+    apostaBtns.forEach((b, i) => {
+      const id = estado.chave.atual[i];
+      b.textContent = `🎯 ${nomeDe(id)}`; b.style.outline = minhaAposta === id ? '3px solid #ffd23f' : '';
+    });
+  }
+  addEventListener('keydown', e => {
+    const n = +e.key;
+    if (ativo && n >= 1 && n <= EMOJIS.length && espectador() && e.target.tagName !== 'INPUT') enviar({ t: 'torcida', e: n - 1 });
+  });
+
+  function desenharChave(W, H) {
+    const c = estado.chave, total = Math.ceil(Math.log2(c.rod[0].length * 2)), linhas = c.rod[0].length;
+    const cw = Math.min(190, (W - 60) / total), celula = 50, pw = cw * total + 30, ph = 96 + linhas * celula;
+    const x0 = (W - pw) / 2, y0 = Math.max(70, (H - ph) / 2 - 20);
+    ctx.fillStyle = '#000c'; ctx.beginPath(); ctx.roundRect(x0, y0, pw, ph, 18); ctx.fill();
+    const [a, b] = c.atual || [];
+    escrever(ctx, 'CHAVE DO TORNEIO', W / 2, y0 + 30, 22, '#ffd23f');
+    escrever(ctx, `Próxima luta: ${nomeDe(a)} × ${nomeDe(b)} · melhor de ${c.nec * 2 - 1} · começa em ${Math.ceil(estado.espera)}`, W / 2, y0 + 56, 15, '#fff', pw - 20);
+    for (let r = 0; r < total; r++) {
+      const cel = celula * 2 ** r, qtd = linhas / 2 ** r, jogos = c.rod[r] || [];
+      for (let i = 0; i < qtd; i++) {
+        const j = jogos[i], cy = y0 + 84 + (i + .5) * cel, x = x0 + 15 + r * cw, w = cw - 12;
+        const atual = j && c.atual && j[0] === a && j[1] === b && j[2] === 0;
+        ctx.fillStyle = '#ffffff14'; ctx.beginPath(); ctx.roundRect(x, cy - 20, w, 40, 8); ctx.fill();
+        if (atual) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.stroke(); }
+        [0, 1].forEach(k => {
+          const id = j ? j[k] : -1, venceu = j && j[2] > 0 && j[2] === id;
+          const txt = !j ? '?' : id === 0 ? '—' : nomeDe(id);
+          ctx.font = (venceu ? '800 ' : '600 ') + '13px system-ui'; ctx.textAlign = 'left';
+          ctx.fillStyle = !j ? '#fff6' : venceu ? '#7dff9a' : j[2] && !venceu ? '#fff6' : '#fff';
+          ctx.fillText(txt, x + 8, cy - 5 + k * 17, w - 40);
+          if (j && j[2] && j[0] && j[1]) { ctx.textAlign = 'right'; ctx.fillText(String(j[3 + k]), x + w - 8, cy - 5 + k * 17); }
+        });
+      }
+    }
+  }
   const fundo = document.createElement('canvas');
 
   const zoom = () => Math.min(tela.width / ARENA.w, (tela.height - BARRA) / ARENA.h);
@@ -310,7 +368,11 @@
     });
     // relógio e rodada
     escrever(ctx, Math.ceil(estado.tempo), W / 2, 92, 34, estado.tempo < 10 ? '#ff6b5a' : '#fff');
-    escrever(ctx, `Rodada ${estado.rodada}/${estado.total}`, W / 2, 114, 15, '#ffd9a0');
+    if (estado.torneio && estado.chave?.atual) {
+      const c = estado.chave, total = Math.ceil(Math.log2(c.rod[0].length * 2)), r = c.rod.length - 1;
+      const fase = r === total - 1 ? 'FINAL' : r === total - 2 ? 'SEMIFINAL' : `${r + 1}ª FASE`, [a, b, pa, pb] = c.atual;
+      escrever(ctx, `${fase} · ${nomeDe(a)} ${pa} × ${pb} ${nomeDe(b)}`, W / 2, 114, 15, '#ffd9a0', W - 30);
+    } else escrever(ctx, `Rodada ${estado.rodada}/${estado.total}`, W / 2, 114, 15, '#ffd9a0');
 
     const eu_ = meu();
     if (eu_) { // minha energia, grande, embaixo
@@ -322,7 +384,7 @@
       ctx.font = '800 13px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
       ctx.fillText(eu_.c >= 100 ? 'CHI CHEIO! ↓ ↓ + J = FÚRIA' : `CHI ${eu_.c}%  (onda 20 · mortal 30 · dragão 35 · furacão 40 · fúria 100)`, x, y - 8, w);
     }
-    if (ajuda && celular === false) {
+    if (ajuda && celular === false && !(estado.torneio && estado.fase === 'chave')) {
       ctx.font = '600 12px system-ui'; ctx.textAlign = 'right'; ctx.fillStyle = '#ffffffaa';
       ctx.fillText('H: esconder ajuda', W - 14, 72);
       const linhas = ['A D / ← →  anda · W / Espaço  pula alto (sem voar!) · S  agacha', 'toque duplo ← →  arrancada / esquiva', 'pule + ← ou →  mortal; no mortal J/K giram e batem', 'MOUSE: botão esquerdo soco · direito chute · meio arremesso', 'duplo clique: soco = onda · chute = furacão', 'segurar: soco = dragão · chute = mergulho', 'os dois botões juntos = fúria (chi cheio)', 'L / Shift defende · S + clique = gancho / rasteira', 'ou no teclado: J soco · K chute', '— COMBOS (acertou? emende rápido) —', 'clique em golpes diferentes para emendar combos', 'não repita o mesmo golpe!', '— SEQUÊNCIAS DE TECLAS (opcional) —', '↓ → + J   onda de chi', '↓ → + K   mergulho (voadora de corpo inteiro)', '↓ ← + J   arremesso (joga por cima do ombro)', '→ ↓ → + J   dragão', '↓ ← + K   furacão', '↓ ↑ + K   mortal (cambalhota)', '↓ ↓ + J   fúria (chi cheio)'];
@@ -342,12 +404,27 @@
       }
       escrever(ctx, estado.vencedor === '—' ? 'EMPATE!' : `${estado.vencedor} venceu a rodada!`, W / 2, H / 2 + 40, 36, '#ffd23f', W - 30);
     }
+    if (estado.torneio) {
+      if (estado.fase === 'chave') desenharChave(W, H);
+      if (anuncio && performance.now() < anuncio.ate) { ctx.fillStyle = '#000b'; ctx.fillRect(0, H * .16, W, 70); escrever(ctx, anuncio.texto, W / 2, H * .16 + 30, 24, '#ffd23f', W - 20); if (anuncio.extra) escrever(ctx, anuncio.extra, W / 2, H * .16 + 56, 15, '#fff', W - 20); }
+      if (espectador()) escrever(ctx, 'Você está assistindo: torça com 1 2 3 4 ou pelos botões', W / 2, H - BARRA - 130, 15, '#ffffffcc', W - 20);
+      const agoraT = performance.now();
+      torcidas = torcidas.filter(t => agoraT - t.em < 2400);
+      for (const t of torcidas) {
+        const k = (agoraT - t.em) / 2400; ctx.globalAlpha = 1 - k * k;
+        escrever(ctx, EMOJIS[t.e], t.x * W, H - BARRA - 190 - k * (H * .45), 38);
+        escrever(ctx, t.nome, t.x * W, H - BARRA - 166 - k * (H * .45), 12, '#fff', 90);
+        ctx.globalAlpha = 1;
+      }
+    }
+    atualizarCaixa();
   }
 
   jogos.luta = {
     boneco, // exposto para a folha de poses de teste
     iniciar() {
       if (ativo) return;
+      torcidas = []; anuncio = null; minhaAposta = 0;
       ativo = true; estado = null; pops = []; faiscas = []; suaves = new Map(); apertadas.clear(); tremor = clarao = parada = fatAte = 0; pendente = null; ondas = []; fundo.width = 0;
       tela.style.display = 'block';
       $('mudo').hidden = false;
@@ -356,6 +433,7 @@
     },
     receber(m) {
       if (m.t === 'estado') {
+        if (m.fase === 'chave' && estado?.fase !== 'chave') minhaAposta = 0; // nova luta: aposta nova
         if (parada > 0) pendente = m; else estado = m;
         for (const ev of m.ev) {
           const [tipo] = ev;
@@ -374,15 +452,17 @@
             const nome = NOMES[ev[1]];
             popup(ev[2], ev[3] - 140, TITULO[nome], '#7fe3ff', 36); S.poder?.();
             if (nome === 'furia' || nome === 'dragao') { tremor = 16; faisca(ev[2], ev[3] - 30, '#ffd23f', 24, 420); }
+          } else if (tipo === 'torce') { torcidas.push({ e: ev[2], x: .08 + Math.random() * .84, em: performance.now(), nome: ev[3] }); S.estouro?.();
+          } else if (tipo === 'luta') { anuncio = { texto: ev[1] === '—' ? 'Luta sem vencedor' : `🏆 ${ev[1]} venceu a luta!`, extra: ev[2].length ? `Apostaram certo (+3): ${ev[2].join(', ')}` : '', ate: performance.now() + 6000 }; S.campeao?.();
           } else if (tipo === 'fat0') { fatAte = performance.now() + 4200; S.poder?.();
           } else if (tipo === 'fat1') { tremor = 46; clarao = 1; parada = .3; faisca(ev[1], ev[2], '#ff3030', 70, 700); ondas.push({ x: ev[1], y: ev[2], r: 20, max: 220, em: performance.now(), cor: '#ff4040' }); S.capotar?.(); S.pancada?.(1);
           } else if (tipo === 'ko') { tremor = 30; clarao = .5; parada = .2; faisca(ev[1], ev[2] - 60, '#ff5a4f', 40, 560); popup(ev[1], ev[2] - 120, 'K.O.!', '#ff4d4d', 56); S.capotar?.(); }
         }
       } else if (m.t === 'fim') {
-        ativo = false; apertadas.clear();
+        ativo = false; apertadas.clear(); caixa.style.display = 'none';
         tela.style.display = 'none';
         $('mudo').hidden = true;
-        $('resTitulo').textContent = 'Fim da luta';
+        $('resTitulo').textContent = m.campeao ? `🏆 Campeão do torneio: ${m.campeao}` : 'Fim da luta';
         $('resLista').replaceChildren();
         m.jogadores.sort((a, b) => b.pontos - a.pontos).forEach((j, i) => item($('resLista'), `${['🥇', '🥈', '🥉'][i] || `${i + 1}º`} ${j.nome}: ${j.pontos} pts · ${j.vitorias} rodada(s) · ${j.kos} K.O. · maior combo ${j.maiorCombo}`, j.cor));
         $('oficina').hidden = true;

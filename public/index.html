@@ -281,7 +281,8 @@ body.unico #menu h1 { text-align: center; } body.unico #menu .sub { text-align: 
           <label class="chave">Vento mudando<input type="checkbox" id="vento"></label>
         </div>
         <div id="opLuta">
-          <label class="campo">Rodadas<select id="rodadas"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
+          <label class="chave">Torneio com chave (3 ou mais pessoas: quem espera torce e aposta)<input type="checkbox" id="torneioL" checked></label>
+          <label class="campo">Rodadas (no torneio: melhor de)<select id="rodadas"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
           <label class="campo">Tempo de cada rodada<select id="duracaoL"><option value="60">1 minuto</option><option value="90" selected>1 minuto e meio</option><option value="120">2 minutos</option></select></label>
         </div>
         <div id="opMacaco">
@@ -714,7 +715,7 @@ $('sair').onclick = () => {
   location.href = location.pathname; // sem o ?sala= do convite
 };
 try { $('nome').value = sessionStorage.getItem('nome') || ''; } catch {}
-$('comecar').onclick = () => enviar(sala.jogo === 'macaco' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoM').value } : sala.jogo === 'ar' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadasAr').value } : sala.jogo === 'luta' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadas').value, segundos: +$('duracaoL').value } : sala.jogo === 'robos' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, montagem: +$('montagem').value } : sala.jogo === 'baloes' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoB').value, especiais: $('especiais').checked, vento: $('vento').checked } : sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, times: $("timesT").checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
+$('comecar').onclick = () => enviar(sala.jogo === 'macaco' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoM').value } : sala.jogo === 'ar' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadasAr').value } : sala.jogo === 'luta' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, rodadas: +$('rodadas').value, segundos: +$('duracaoL').value, torneio: $('torneioL').checked } : sala.jogo === 'robos' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, montagem: +$('montagem').value } : sala.jogo === 'baloes' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, segundos: +$('duracaoB').value, especiais: $('especiais').checked, vento: $('vento').checked } : sala.jogo === 'queimada' ? { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, bolas: +$('bolas').value, segundos: +$('rodada').value, poderes: $('poderesQ').checked } : { t: 'comecar', bots: +$('bots').value, nivel: $('nivel').value, minutos: +$('minutos').value, poderes: $('poderes').checked, armadilhas: $('armadilhas').checked, times: $("timesT").checked, mapas: fases.length ? fases : Object.keys(F.MAPAS).slice(0, 3) });
 
 const desenharFases = () => {
   $('fases').replaceChildren();

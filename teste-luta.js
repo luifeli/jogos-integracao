@@ -107,4 +107,32 @@ const tec = (s, id, ...ks) => ks.forEach(k => { L.tecla(s, s.jogadores.get(id), 
   while (s.estado === 'jogando' && t < 120) { L.tick(s, 1 / 30, () => {}); t += 1 / 30; }
   assert.strictEqual(s.estado, 'fim');
 }
+{ // torneio: 3 e 4 pessoas (folga na chave), espectadores torcem e apostam, sai um campeão
+  for (const n of [3, 4, 5]) {
+    const s = { jogadores: new Map() };
+    for (let id = 1; id <= n; id++) s.jogadores.set(id, { id, nome: 'J' + id, cor: '#fff', pontos: 0, nivel: 'dificil' });
+    L.comecar(s, { rodadas: 1, segundos: 60, torneio: true });
+    assert(s.torneio && s.fase === 'chave', 'não entrou em modo torneio');
+    const [a, b] = [s.atual.a, s.atual.b], fora = [...s.jogadores.keys()].find(id => id !== a && id !== b && id !== 0);
+    assert(fora && !s.jogadores.get(fora).l, 'espectador não deveria lutar');
+    // espectador aposta em quem vai ganhar e torce; lutador não pode
+    L.apostar(s, s.jogadores.get(fora), a); L.apostar(s, s.jogadores.get(a), b);
+    assert.strictEqual(s.jogadores.get(fora).aposta?.em, a); assert(!s.jogadores.get(a).aposta, 'lutador apostou');
+    L.torcer(s, s.jogadores.get(fora), 1); assert(s.ev.some(e => e[0] === 'torce'), 'torcida não apareceu'); L.torcer(s, s.jogadores.get(a), 1);
+    assert.strictEqual(s.ev.filter(e => e[0] === 'torce').length, 1, 'lutador torceu');
+    let t = 0, lutas = 0, ultimo = s.atual;
+    while (s.estado !== 'fim' && t < 4000) { passar(s, 1); t++; if (s.atual !== ultimo) { lutas++; ultimo = s.atual; } }
+    assert.strictEqual(s.estado, 'fim', n + ' pessoas: torneio não terminou');
+    assert(s.campeao > 0 && s.jogadores.has(s.campeao), 'sem campeão');
+    assert(s.jogadores.get(s.campeao).pontos >= 15, 'campeão sem pontos de luta e título');
+    console.log(`luta torneio ${n} pessoas: ${lutas + 1} lutas, campeão J${s.campeao}`);
+  }
+  // quem sai no meio: o adversário passa direto
+  const s = { jogadores: new Map() };
+  for (let id = 1; id <= 3; id++) s.jogadores.set(id, { id, nome: 'J' + id, cor: '#fff', pontos: 0, nivel: 'dificil' });
+  L.comecar(s, { rodadas: 1, segundos: 60, torneio: true });
+  const sai = s.atual.a || s.atual.b; s.jogadores.delete(sai);
+  let t = 0; while (s.estado !== 'fim' && t++ < 4000) passar(s, 1);
+  assert.strictEqual(s.estado, 'fim'); assert(s.campeao !== sai, 'saiu mas foi campeão');
+}
 console.log('luta OK');

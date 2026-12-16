@@ -4,7 +4,7 @@ const ARENA = { w: 1600, h: 700 };
 const CHAO = 600, G = 3400, PULO = 1280, VEL = 500, ALTURA = 95; // luta de rua: tudo rápido
 const FLIP = { dura: .72, vel: 420 }; // mortal: pula e aperta uma seta; no giro dá para chutar ou socar
 const DASH = { tempo: .18, vel: 1150, janela: .25 };
-const ESPERA_S = 4, FIM_RODADA_S = 4;
+const ESPERA_S = 4, FIM_RODADA_S = 4, CHAVE_S = 7, EMOJIS = 4;
 
 // golpes: golpes = instantes (s) em que o golpe encosta; alcance em px; stun = tempo do adversário sem agir
 const GOLPES = {
@@ -56,8 +56,76 @@ function comecar(sala, m) {
   sala.total = [1, 3, 5].includes(m.rodadas) ? m.rodadas : 3;
   sala.duracao = [60, 90, 120].includes(m.segundos) ? m.segundos : 90;
   sala.rodada = 0;
-  sala.jogadores.forEach(p => { p.pontos = 0; p.kos = 0; p.maiorCombo = 0; p.vitorias = 0; });
-  novaRodada(sala);
+  sala.ev = []; sala.proj = []; sala.tempo = sala.duracao; sala.espera = 0; sala.vencedor = '';
+  sala.jogadores.forEach(p => { p.pontos = 0; p.kos = 0; p.maiorCombo = 0; p.vitorias = 0; p.aposta = null; });
+  sala.torneio = m.torneio === true && sala.jogadores.size >= 3; // com 2 pessoas é uma luta só
+  sala.chave = sala.atual = sala.campeao = null;
+  if (!sala.torneio) return novaRodada(sala);
+  // torneio: eliminatória. Quem não luta assiste, torce e aposta.
+  const ids = [...sala.jogadores.keys()].sort(() => Math.random() - .5);
+  let n = 2; while (n < ids.length) n *= 2;
+  while (ids.length < n) ids.push(0); // 0 = folga (passa direto)
+  const par = Array.from({ length: n / 2 }, (_, i) => ({ a: ids[i], b: ids[n - 1 - i], w: 0, pa: 0, pb: 0 }));
+  sala.chave = { rodadas: [par], r: 0, i: 0 };
+  sala.necessarias = Math.floor(sala.total / 2) + 1; // melhor de 1, 3 ou 5
+  novaLuta(sala, proximaLuta(sala));
+}
+
+// ---------- torneio ----------
+const presente = (sala, id) => id > 0 && sala.jogadores.has(id);
+
+// acha o próximo confronto sem vencedor; resolve folgas e desistências; monta a fase seguinte quando a atual acaba
+function proximaLuta(sala) {
+  const c = sala.chave;
+  for (;;) {
+    const fase = c.rodadas[c.r];
+    while (c.i < fase.length) {
+      const j = fase[c.i];
+      if (j.w) { c.i++; continue; }
+      if (!presente(sala, j.a) || !presente(sala, j.b)) { j.w = presente(sala, j.a) ? j.a : presente(sala, j.b) ? j.b : -1; c.i++; continue; }
+      return j;
+    }
+    const venc = fase.map(j => j.w).filter(w => w > 0);
+    if (fase.length === 1 || venc.length <= 1) { sala.campeao = venc[0] || 0; return null; }
+    const prox = [];
+    for (let k = 0; k < venc.length; k += 2) prox.push({ a: venc[k], b: venc[k + 1] || 0, w: 0, pa: 0, pb: 0 });
+    c.rodadas.push(prox); c.r++; c.i = 0;
+  }
+}
+
+function novaLuta(sala, j) {
+  if (!j) { sala.estado = 'fim'; return; }
+  sala.atual = j; sala.rodada = 0; sala.proj = []; sala.tempo = sala.duracao;
+  sala.fase = 'chave'; sala.espera = CHAVE_S; sala.vencedor = '';
+  sala.jogadores.forEach(p => { p.l = null; p.aposta = null; });
+}
+
+// terminou o confronto: vencedor segue, apostadores certos ganham 3 pontos
+function fimDaLuta(sala) {
+  const j = sala.atual, a = sala.jogadores.get(j.a), b = sala.jogadores.get(j.b);
+  j.w = !presente(sala, j.a) ? j.b : !presente(sala, j.b) ? j.a : j.pa === j.pb ? (a.l?.vida >= b.l?.vida ? j.a : j.b) : j.pa > j.pb ? j.a : j.b;
+  const venc = sala.jogadores.get(j.w);
+  if (venc) venc.pontos += 5;
+  const acertou = [...sala.jogadores.values()].filter(p => p.aposta && p.aposta.em === j.w);
+  acertou.forEach(p => { p.pontos += 3; });
+  sala.ev.push(['luta', venc ? venc.nome : '—', acertou.map(p => p.nome)]);
+  const prox = proximaLuta(sala);
+  if (!prox) { const c = sala.jogadores.get(sala.campeao); if (c) c.pontos += 10; }
+  novaLuta(sala, prox);
+}
+
+// espectador torce (emoji 0..3) e aposta em quem vai ganhar o próximo confronto
+const luta = (sala, p) => !!sala.atual && (sala.atual.a === p.id || sala.atual.b === p.id);
+function torcer(sala, p, e) {
+  if (!sala.torneio || luta(sala, p) || !Number.isInteger(e) || e < 0 || e >= EMOJIS) return;
+  const agora = Date.now();
+  if (agora - (p.torcT || 0) < 350) return;
+  p.torcT = agora;
+  sala.ev.push(['torce', p.id, e, p.nome]);
+}
+function apostar(sala, p, em) {
+  if (!sala.torneio || luta(sala, p) || !sala.atual || !['chave', 'espera'].includes(sala.fase) || (em !== sala.atual.a && em !== sala.atual.b)) return;
+  p.aposta = { em };
 }
 
 function novaRodada(sala) {
@@ -69,7 +137,9 @@ function novaRodada(sala) {
   sala.relogio = 0;
   sala.vencedor = '';
   sala.proj = []; sala.ev = [];
-  const lista = [...sala.jogadores.values()];
+  const todosJ = [...sala.jogadores.values()];
+  const lista = sala.torneio ? [sala.atual.a, sala.atual.b].map(id => sala.jogadores.get(id)).filter(Boolean) : todosJ;
+  todosJ.forEach(p => { if (!lista.includes(p)) p.l = null; });
   lista.forEach((p, i) => {
     p.kos ||= 0; p.maiorCombo ||= 0; p.vitorias ||= 0;
     const x = ARENA.w * (i + 1) / (lista.length + 1);
@@ -302,7 +372,7 @@ function separar(sala) { // dois no chão não ficam um dentro do outro
 function fimDaRodada(sala) {
   const lista = todos(sala), vivo = vivos(sala);
   const venc = vivo.sort((a, b) => b.l.vida - a.l.vida)[0]; // no tempo, ganha quem tem mais vida
-  if (venc) { venc.pontos += 5; venc.vitorias++; sala.vencedor = venc.nome; } else sala.vencedor = '—';
+  if (venc) { venc.pontos += 5; venc.vitorias++; sala.vencedor = venc.nome; if (sala.torneio) { if (venc.id === sala.atual.a) sala.atual.pa++; else sala.atual.pb++; } } else sala.vencedor = '—';
   sala.fase = 'fimRodada';
   sala.espera = FIM_RODADA_S;
   const alvo = venc && sala.tempo > 0 && lista.filter(p => p.l.estado === 'morto').sort((a, b) => Math.abs(a.l.x - venc.l.x) - Math.abs(b.l.x - venc.l.x))[0];
@@ -317,9 +387,16 @@ function fimDaRodada(sala) {
   return lista;
 }
 
+function chaveParaCliente(sala) {
+  const nomes = {}, c = sala.chave;
+  for (const fase of c.rodadas) for (const j of fase) for (const id of [j.a, j.b]) { const p = sala.jogadores.get(id); if (p) nomes[id] = [p.nome, p.cor]; }
+  return { rod: c.rodadas.map(f => f.map(j => [j.a, j.b, j.w, j.pa, j.pb])), nomes, atual: sala.atual ? [sala.atual.a, sala.atual.b, sala.atual.pa, sala.atual.pb] : null, nec: sala.necessarias };
+}
+
 function tick(sala, dt, avisar) {
   sala.relogio += dt;
-  if (sala.fase === 'espera') { if ((sala.espera -= dt) <= 0) sala.fase = 'luta'; }
+  if (sala.fase === 'chave') { if ((sala.espera -= dt) <= 0) novaRodada(sala); }
+  else if (sala.fase === 'espera') { if ((sala.espera -= dt) <= 0) sala.fase = 'luta'; }
   else if (sala.fase === 'luta') {
     sala.tempo -= dt;
     todos(sala).forEach(p => p.nivel && pensar(sala, p, dt));
@@ -335,11 +412,15 @@ function tick(sala, dt, avisar) {
       sala.ev.push(['fat1', A.l.x | 0, A.l.y - 60 | 0]);
     }
     if ((sala.espera -= dt) <= 0) {
-      if (sala.rodada >= sala.total) sala.estado = 'fim'; else novaRodada(sala);
+      if (sala.torneio) {
+        const j = sala.atual, faltou = !presente(sala, j.a) || !presente(sala, j.b);
+        if (faltou || j.pa >= sala.necessarias || j.pb >= sala.necessarias || sala.rodada >= sala.total + 2) fimDaLuta(sala); else novaRodada(sala);
+      } else if (sala.rodada >= sala.total) sala.estado = 'fim'; else novaRodada(sala);
     }
   }
   const lista = todos(sala);
   avisar({
+    torneio: !!sala.torneio, chave: sala.torneio ? chaveParaCliente(sala) : null,
     t: 'estado', fase: sala.fase, tempo: Math.max(0, sala.tempo), espera: Math.max(0, sala.espera), rodada: sala.rodada, total: sala.total, vencedor: sala.vencedor,
     ev: sala.ev.splice(0),
     proj: sala.proj.map(q => [q.x | 0, q.y | 0, Math.sign(q.vx), q.dono]),
@@ -353,8 +434,8 @@ function tick(sala, dt, avisar) {
     }),
   });
   if (sala.estado === 'fim') {
-    avisar({ t: 'fim', jogadores: lista.map(p => ({ nome: p.nome, cor: p.cor, pontos: p.pontos, kos: p.kos, vitorias: p.vitorias, maiorCombo: p.maiorCombo })) });
+    avisar({ t: 'fim', campeao: sala.jogadores.get(sala.campeao)?.nome || '', jogadores: [...sala.jogadores.values()].map(p => ({ nome: p.nome, cor: p.cor, pontos: p.pontos, kos: p.kos, vitorias: p.vitorias, maiorCombo: p.maiorCombo })) });
   }
 }
 
-module.exports = { ARENA, CHAO, GOLPES, NOMES, comecar, tick, tecla, tentar, escolher };
+module.exports = { ARENA, CHAO, GOLPES, NOMES, comecar, tick, tecla, tentar, escolher, torcer, apostar };
