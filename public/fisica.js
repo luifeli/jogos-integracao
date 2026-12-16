@@ -16,9 +16,9 @@
 
   // L: entre-eixos, R: roda, forca/vmax: motor, giro: quanto roda no ar, cabeca: altura que capota
   const VEICULOS = {
-    jipe:     { nome: 'Jipe',          icone: '🚙', desc: 'equilibrado',                        L: 70,  R: 16, forca: 720, vmax: 620, giro: 1,    cabeca: 34, tanque: 100, consumo: 5,   grip: 1 },
-    moto:     { nome: 'Moto',          icone: '🏍️', desc: 'leve, rápida, gira fácil',           L: 56,  R: 15, forca: 840, vmax: 690, giro: 1.4,  cabeca: 40, tanque: 85,  consumo: 4,   grip: 0.95 },
-    esporte:  { nome: 'Esportivo',     icone: '🏎️', desc: 'o mais veloz, sofre em subida',      L: 82,  R: 14, forca: 830, vmax: 780, giro: 0.95, cabeca: 28, tanque: 95,  consumo: 5.5, grip: 0.97 },
+    jipe:     { nome: 'Jipe',          icone: '🚙', desc: 'equilibrado',                        L: 70,  R: 16, forca: 735, vmax: 620, giro: 1,    cabeca: 34, tanque: 100, consumo: 5,   grip: 1 },
+    moto:     { nome: 'Moto',          icone: '🏍️', desc: 'leve e ágil, mas capota fácil e tanque pequeno', L: 56,  R: 15, forca: 780, vmax: 620, giro: 1.45, cabeca: 42, tanque: 85,  consumo: 4,   grip: 0.95 },
+    esporte:  { nome: 'Esportivo',     icone: '🏎️', desc: 'brilha em pista plana, mas patina e bebe muito', L: 82,  R: 14, forca: 790, vmax: 650, giro: 0.95, cabeca: 30, tanque: 110, consumo: 5.8, grip: 0.9 },
     monster:  { nome: 'Monster truck', icone: '🛻', desc: 'rodas grandes, sobe tudo, lento',    L: 80,  R: 24, forca: 790, vmax: 540, giro: 0.8,  cabeca: 46, tanque: 115, consumo: 6,   grip: 1.12 },
     caminhao: { nome: 'Caminhão',      icone: '🚚', desc: 'pesado e estável, tanque grande',    L: 100, R: 19, forca: 750, vmax: 530, giro: 0.6,  cabeca: 48, tanque: 150, consumo: 6.5, grip: 1.05 },
   };

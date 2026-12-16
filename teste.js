@@ -98,6 +98,7 @@ assert.notStrictEqual(h(1), h(2));
   const { spawnSync } = require('child_process');
   const r = spawnSync(process.execPath, ['teste-macaco.js'], { cwd: __dirname, stdio: 'inherit' });
   assert.strictEqual(r.status, 0, 'macaco falhou');
+  assert.strictEqual(spawnSync(process.execPath, ['teste-equilibrio.js'], { cwd: __dirname, stdio: 'inherit' }).status, 0, 'equilíbrio dos carros falhou');
 }
 
 const PORT = 3457;
