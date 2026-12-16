@@ -6,8 +6,9 @@ const VEL = 250, CARGA_S = 0.9, QUEDA_S = 0.8, ESPERA_S = 3.5, FIM_RODADA_S = 3.
 
 const raioPara = (emJogo, t) => {
   const base = Math.min(RAIO_MAX, Math.max(RAIO_MIN, 200 + 60 * emJogo));
-  return base * Math.max(0.5, 1 - Math.max(0, t - 40) / 90); // passados 40 s, o tabuleiro aperta mesmo sem ninguém cair
+  return base * Math.max(0.4, Math.pow(0.88, Math.floor(t / 10))); // a cada 10 s o tabuleiro encolhe um degrau (12%), mesmo sem ninguém cair
 };
+const PODERES = ['forte', 'ancora', 'grande', 'rajada', 'duplo'], PODER_S = 8; // grande/rajada/duplo duram PODER_S segundos
 const NIVEIS = { // erro: pontaria (rad); carga: força máxima que ele junta; cada: segundos entre sopros
   facil:   { erro: .35, carga: .4, cada: 1.6 },
   medio:   { erro: .18, carga: .7, cada: 1.1 },
@@ -46,22 +47,25 @@ const angDif = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 function soprar(sala, p, forca) {
   const a = p.ar;
   forca = Math.max(0.12, Math.min(1, forca));
-  const alcance = 180 + 260 * forca, meio = 0.5 - 0.25 * forca, impulso = (240 + 680 * forca) * (a.forte ? 1.7 : 1);
+  const grande = a.po === 'grande'; // bazuca: cone 50% mais longo e 40% mais aberto
+  const alcance = (180 + 260 * forca) * (grande ? 1.5 : 1), meio = (0.5 - 0.25 * forca) * (grande ? 1.4 : 1), impulso = (240 + 680 * forca) * (a.forte ? 1.7 : 1);
   a.forte = false;
-  for (const o of emJogo(sala)) {
-    if (o === p) continue;
-    const dx = o.ar.x - a.x, dy = o.ar.y - a.y, d = Math.hypot(dx, dy);
-    if (d > alcance + R_JOGADOR) continue;
-    const tolera = Math.asin(Math.min(1, R_JOGADOR / Math.max(d, R_JOGADOR)));
-    if (angDif(Math.atan2(dy, dx), a.ang) > meio + tolera) continue;
-    const f = 1 - 0.55 * Math.min(1, d / alcance); // de perto empurra mais
-    const pesado = o.ar.ancora > 0 ? 0.35 : 1; // âncora: quase não sai do lugar
-    o.ar.vx += Math.cos(a.ang) * impulso * f * pesado; o.ar.vy += Math.sin(a.ang) * impulso * f * pesado;
-    o.ar.ult = p.id; o.ar.ultT = 3;
+  for (const ang of a.po === 'duplo' ? [a.ang, a.ang + Math.PI] : [a.ang]) { // duplo: sopra na frente e atrás
+    for (const o of emJogo(sala)) {
+      if (o === p) continue;
+      const dx = o.ar.x - a.x, dy = o.ar.y - a.y, d = Math.hypot(dx, dy);
+      if (d > alcance + R_JOGADOR) continue;
+      const tolera = Math.asin(Math.min(1, R_JOGADOR / Math.max(d, R_JOGADOR)));
+      if (angDif(Math.atan2(dy, dx), ang) > meio + tolera) continue;
+      const f = 1 - 0.55 * Math.min(1, d / alcance); // de perto empurra mais
+      const pesado = o.ar.ancora > 0 ? 0.35 : 1; // âncora: quase não sai do lugar
+      o.ar.vx += Math.cos(ang) * impulso * f * pesado; o.ar.vy += Math.sin(ang) * impulso * f * pesado;
+      o.ar.ult = p.id; o.ar.ultT = 3;
+    }
+    sala.ev.push(['sopro', a.x | 0, a.y | 0, +ang.toFixed(2), +forca.toFixed(2), p.id, grande ? 1 : 0]);
   }
   a.vx -= Math.cos(a.ang) * 150 * forca; a.vy -= Math.sin(a.ang) * 150 * forca; // coice
-  a.cd = 0.4;
-  sala.ev.push(['sopro', a.x | 0, a.y | 0, +a.ang.toFixed(2), +forca.toFixed(2), p.id]);
+  a.cd = a.po === 'rajada' ? 0.15 : 0.4;
 }
 
 // ---------- bots ----------
@@ -93,6 +97,7 @@ function pensar(sala, p, dt) {
 function mover(sala, p, dt) {
   const a = p.ar, i = p.input || {};
   a.ultT -= dt; a.cd -= dt; if (a.ancora > 0) a.ancora -= dt;
+  if (a.poT > 0 && (a.poT -= dt) <= 0) a.po = ''; // poder com tempo acabou
   if (a.cai) { // caindo: segue o embalo, encolhe e some
     a.cai += dt;
     a.x += a.vx * dt; a.y += a.vy * dt;
@@ -106,7 +111,8 @@ function mover(sala, p, dt) {
   a.mx += (dx / n * v - a.mx) * Math.min(1, 10 * dt); a.my += (dy / n * v - a.my) * Math.min(1, 10 * dt);
   a.vx *= Math.exp(-2.6 * dt); a.vy *= Math.exp(-2.6 * dt);
   a.x += (a.mx + a.vx) * dt; a.y += (a.my + a.vy) * dt;
-  if (i.tiro) a.carga = Math.min(1, a.carga + dt / CARGA_S);
+  if (a.po === 'rajada') { if (i.tiro && a.cd <= 0) soprar(sala, p, 0.35); a.carga = 0; } // segurando, sopra sem parar
+  else if (i.tiro) a.carga = Math.min(1, a.carga + dt / CARGA_S);
   else if (a.carga > 0) { if (a.cd <= 0) soprar(sala, p, a.carga); a.carga = 0; } // soltou: sopra
   if (Math.hypot(a.x - CX, a.y - CY) > sala.raio + 6) { // passou da borda
     a.cai = 0.0001; a.carga = 0;
@@ -116,18 +122,19 @@ function mover(sala, p, dt) {
   }
 }
 
-// poderes no tabuleiro: 'forte' (próximo sopro 70% mais forte) e 'ancora' (6 s quase imóvel)
+// poderes no tabuleiro: 'forte' (próximo sopro 70% mais forte), 'ancora' (6 s quase imóvel),
+// 'grande' (bazuca: sopro maior), 'rajada' (sopra sem parar) e 'duplo' (sopra na frente e atrás)
 function itens(sala, dt) {
   if ((sala.itemT -= dt) <= 0 && sala.itens.length < 2) {
     const a = Math.random() * 2 * Math.PI, r = sala.raio * (0.25 + Math.random() * 0.4);
-    sala.itens.push({ x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r, tipo: Math.random() < 0.5 ? 'forte' : 'ancora' });
+    sala.itens.push({ x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r, tipo: PODERES[Math.random() * PODERES.length | 0] });
     sala.itemT = 7;
   }
   sala.itens = sala.itens.filter(it => {
     if (Math.hypot(it.x - CX, it.y - CY) > sala.raio - 20) return false; // o tabuleiro encolheu e deixou o item de fora
     for (const p of emJogo(sala)) {
       if (p.ar.cai || Math.hypot(p.ar.x - it.x, p.ar.y - it.y) > 36) continue;
-      if (it.tipo === 'forte') p.ar.forte = true; else p.ar.ancora = 6;
+      if (it.tipo === 'forte') p.ar.forte = true; else if (it.tipo === 'ancora') p.ar.ancora = 6; else { p.ar.po = it.tipo; p.ar.poT = PODER_S; }
       sala.ev.push(['item', it.x | 0, it.y | 0, it.tipo, p.id]);
       return false;
     }
@@ -173,7 +180,7 @@ function tick(sala, dt, avisar) {
     itens: (sala.itens || []).map(i => [i.x | 0, i.y | 0, i.tipo]), raio: +sala.raio.toFixed(1), tempo: Math.max(0, LIMITE_S - sala.t), ev: sala.ev.splice(0),
     jogadores: lista.map(p => ({
       id: p.id, nome: p.nome, cor: p.cor, x: p.ar.x | 0, y: p.ar.y | 0, ang: +p.ar.ang.toFixed(2), carga: +p.ar.carga.toFixed(2),
-      cai: +p.ar.cai.toFixed(2), vivo: p.ar.vivo ? 1 : 0, pontos: p.pontos, kos: p.kos, fo: p.ar.forte ? 1 : 0, an: p.ar.ancora > 0 ? 1 : 0,
+      cai: +p.ar.cai.toFixed(2), vivo: p.ar.vivo ? 1 : 0, pontos: p.pontos, kos: p.kos, fo: p.ar.forte ? 1 : 0, an: p.ar.ancora > 0 ? 1 : 0, po: p.ar.po || '', poT: +Math.max(0, p.ar.poT || 0).toFixed(1),
     })),
   });
   if (sala.estado === 'fim') avisar({ t: 'fim', jogadores: lista.map(p => ({ nome: p.nome, cor: p.cor, pontos: p.pontos, kos: p.kos, vitorias: p.vitorias })) });

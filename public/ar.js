@@ -128,14 +128,18 @@
   }
 
   // cone de sopro, com o alcance e a abertura que o servidor usa
+  const PODER = { forte: ['💨', '#ff7a2e'], ancora: ['⚓', '#5aa8ff'], grande: ['🚀', '#ff4fa3'], rajada: ['⚡', '#ffe14d'], duplo: ['🔀', '#7dff7a'] };
+
   function previa(j, x, y, forca) {
-    const alcance = 180 + 260 * forca, meio = .5 - .25 * forca;
+    const g = j.po === 'grande', alcance = (180 + 260 * forca) * (g ? 1.5 : 1), meio = (.5 - .25 * forca) * (g ? 1.4 : 1);
     ctx.fillStyle = `rgba(255,255,255,${.1 + .12 * forca})`; ctx.strokeStyle = `rgba(255,255,255,${.3 + .3 * forca})`; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, alcance, j.ang - meio, j.ang + meio); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (const ang of j.po === 'duplo' ? [j.ang, j.ang + Math.PI] : [j.ang]) {
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, alcance, ang - meio, ang + meio); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
   }
 
-  function sopro(x, y, a, forca, quem, agora) {
-    efeitos.push({ k: 'sopro', x, y, a, forca, em: agora, dura: 500 });
+  function sopro(x, y, a, forca, quem, agora, g) {
+    efeitos.push({ k: 'sopro', x, y, a, forca, g, em: agora, dura: 500 });
     for (let i = 0; i < 6 + forca * 14; i++) {
       const aa = a + (Math.random() - .5) * (.9 - .5 * forca), v = 300 + Math.random() * 500 * (.5 + forca);
       efeitos.push({ k: 'p', x: x + Math.cos(a) * 40, y: y + Math.sin(a) * 40, vx: Math.cos(aa) * v, vy: Math.sin(aa) * v, r: 3 + Math.random() * 6, em: agora, dura: 300 + Math.random() * 300 });
@@ -149,7 +153,7 @@
       ctx.globalAlpha = Math.max(0, 1 - t);
       if (e.k === 'p') { e.x += e.vx * dt; e.y += e.vy * dt; e.vx *= .94; e.vy *= .94; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1 + t), 0, 7); ctx.fill(); }
       else if (e.k === 'sopro') { // ondas de ar saindo do bocal
-        const alcance = 180 + 260 * e.forca, meio = .5 - .25 * e.forca;
+        const alcance = (180 + 260 * e.forca) * (e.g ? 1.5 : 1), meio = (.5 - .25 * e.forca) * (e.g ? 1.4 : 1);
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * (1 - t) + 1;
         for (let i = 0; i < 3; i++) { const r = alcance * Math.min(1, t * 1.8 - i * .18); if (r > 10) { ctx.beginPath(); ctx.arc(e.x, e.y, r, e.a - meio, e.a + meio); ctx.stroke(); } }
       } else if (e.k === 'texto') escrever(e.texto, e.x, e.y - t * 50, e.tam, e.cor);
@@ -186,23 +190,25 @@
       s.x = suave(s.x, j.x, k); s.y = suave(s.y, j.y, k);
     }
     const lista = estado.jogadores.slice().sort((a, b) => (a.id === eu) - (b.id === eu));
-    if (j0 && j0.vivo && !j0.cai && estado.fase === 'luta') { const s = suaves.get(j0.id); previa({ ang }, s.x, s.y, Math.max(.12, j0.carga)); }
+    if (j0 && j0.vivo && !j0.cai && estado.fase === 'luta') { const s = suaves.get(j0.id); previa({ ang, po: j0.po }, s.x, s.y, Math.max(.12, j0.carga)); }
     for (const [x, y, tipo] of estado.itens || []) { // poderes no chão
       const pulso = 1 + Math.sin(tempo * 5) * .08;
       ctx.fillStyle = '#ffffffcc'; ctx.beginPath(); ctx.arc(x, y, 26 * pulso, 0, 7); ctx.fill();
-      ctx.strokeStyle = tipo === 'forte' ? '#ff7a2e' : '#5aa8ff'; ctx.lineWidth = 4; ctx.stroke();
-      escrever(tipo === 'forte' ? '💨' : '⚓', x, y + 9, 26);
+      ctx.strokeStyle = PODER[tipo][1]; ctx.lineWidth = 4; ctx.stroke();
+      escrever(PODER[tipo][0], x, y + 9, 26);
     }
     for (const j of lista) {
       const s = suaves.get(j.id);
       jogador(j.id === eu ? { ...j, ang } : j, s.x, s.y, tempo, j.id === eu);
       if (j.an) { ctx.strokeStyle = '#5aa8ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.x, s.y, 34, 0, 7); ctx.stroke(); }
+      if (j.po) { ctx.strokeStyle = PODER[j.po][1]; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.x, s.y, 40, 0, 7); ctx.stroke(); }
       if (j.fo) { ctx.strokeStyle = '#ff7a2e'; ctx.lineWidth = 4; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(s.x, s.y, 34, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     }
     desenharEfeitos(agora, dt);
     for (const j of lista) { // nomes e barra de carga
       const s = suaves.get(j.id); if (!j.vivo || j.cai) continue;
       escrever(j.nome, s.x, s.y - 38, 16, j.id === eu ? '#ffe14d' : '#fff', 120);
+      if (j.po) escrever(PODER[j.po][0] + (j.id === eu ? ' ' + Math.ceil(j.poT) : ''), s.x, s.y - 60, 18);
       if (j.carga > 0) {
         ctx.fillStyle = '#000a'; ctx.fillRect(s.x - 24, s.y + 32, 48, 7);
         ctx.fillStyle = j.carga >= 1 ? '#7fe3ff' : '#fff'; ctx.fillRect(s.x - 23, s.y + 33, 46 * j.carga, 5);
@@ -243,12 +249,13 @@
     }
     if (estado.fase === 'espera') {
       const largo = Math.min(W - 20, 560);
-      ctx.fillStyle = '#000b'; ctx.beginPath(); ctx.roundRect(W / 2 - largo / 2, H / 2 - 130, largo, 250, 20); ctx.fill();
+      ctx.fillStyle = '#000b'; ctx.beginPath(); ctx.roundRect(W / 2 - largo / 2, H / 2 - 130, largo, 280, 20); ctx.fill();
       escrever(Math.ceil(estado.espera), W / 2, H / 2 - 62, 60, '#ffe14d');
       [toque || celular ? 'Esquerdo anda. Direito: segure para carregar e solte para soprar.' : 'WASD anda. Mire com o mouse. Segure o clique para carregar e solte para soprar.',
         'O sopro não machuca: empurra. Jogue todo mundo para fora do tabuleiro!',
         'Quanto mais carregado, mais longe e mais forte (mas você anda devagar).',
         'O tabuleiro encolhe a cada queda. Você também leva coice: cuidado com a borda.',
+        'Poderes no chão: 🚀 sopro gigante, ⚡ rajada (segure e sopra sem parar), 🔀 sopra na frente e atrás.',
         'Derrubar rende 1 ponto. Sobreviver à rodada rende 3.'].forEach((l, i) => escrever(l, W / 2, H / 2 - 12 + i * 28, Math.min(16, W / 38), '#fff', largo - 24));
     } else if (estado.fase === 'fimRodada') escrever(estado.vencedor === '—' ? 'Ninguém sobrou!' : `${estado.vencedor} venceu a rodada!`, W / 2, H / 2, 40, '#ffd23f', W - 30);
   }
@@ -277,7 +284,7 @@
       if (m.t === 'estado') {
         estado = m;
         for (const ev of m.ev) {
-          if (ev[0] === 'sopro') { sopro(ev[1], ev[2], ev[3], ev[4], ev[5], agora); S.sopro?.(ev[4]); }
+          if (ev[0] === 'sopro') { sopro(ev[1], ev[2], ev[3], ev[4], ev[5], agora, ev[6]); S.sopro?.(ev[4]); }
           else if (ev[0] === 'queda') {
             const [, x, y, id, autor] = ev, v = m.jogadores.find(j => j.id === id), a = m.jogadores.find(j => j.id === autor);
             S.queda?.();
