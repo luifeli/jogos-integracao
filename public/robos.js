@@ -198,12 +198,95 @@
     ctx.strokeText(texto, x, y, max); ctx.fillStyle = cor; ctx.fillText(texto, x, y, max);
   }
 
+  // ---------- batalha em 3D (base em m3d.js): arena inteira vista de cima, tanques 3D; nomes, energia e efeitos por cima ----------
+  let R3 = null, T3 = new Map(), balas3 = [];
+  const px3 = (x, h, z) => R3 ? M3.proj(R3, x, h, z) : [1e9, 1e9, 0];
+  const anel3 = (g, x, z, r) => M3.anel(R3, g, x, z, r);
+  function montar3d() {
+    const { w, h } = M.ARENA, cena = R3.cena, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    chao(cv.getContext('2d'), 0);
+    const piso = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: Object.assign(new THREE.CanvasTexture(cv), { anisotropy: 4 }) }));
+    piso.rotation.x = -Math.PI / 2; piso.position.set(w / 2, 0, h / 2); piso.receiveShadow = true; cena.add(piso);
+    const caixas = [], K = (x, y, ww, d, alt, cor) => caixas.push({ x: x + ww / 2, y: alt / 2, z: y + d / 2, w: ww, h: alt, d, cor });
+    K(-14, -14, w + 28, 14, 26, '#d99a1a'); K(-14, h, w + 28, 14, 26, '#d99a1a'); K(-14, 0, 14, h, 26, '#d99a1a'); K(w, 0, 14, h, 26, '#d99a1a'); // mureta
+    M3.fundir(cena, caixas); R3.montado = true;
+  }
+  function tanque3d(cor, r) {
+    const { mat, G } = M3, g = new THREE.Group(), k = r / 24 * 1.5, c = new THREE.Group(); c.scale.setScalar(k); g.add(c);
+    const add = (pai, geom, m, x, y, z, sombra = true) => { const o = new THREE.Mesh(geom, m); o.position.set(x, y, z); o.castShadow = sombra; pai.add(o); return o; };
+    [-1, 1].forEach(l => add(c, G('esteira', () => new THREE.BoxGeometry(14, 12, 54)), mat('#15171c'), l * 20, 6, 0));
+    const casco = add(c, G('casco', () => new THREE.BoxGeometry(34, 12, 44)), mat(cor), 0, 14, 0); casco.userData.cor = true;
+    const torre = new THREE.Group(); torre.position.y = 24; c.add(torre);
+    add(torre, G('torre', () => new THREE.CylinderGeometry(12, 14, 10, 14)), mat(cor), 0, 0, 0);
+    add(torre, G('canhao', () => new THREE.BoxGeometry(6, 6, 32)), mat('#5b606c'), 0, 1, 24);
+    add(torre, G('boca', () => new THREE.BoxGeometry(8, 8, 6)), mat('#2b2e36'), 0, 1, 40);
+    add(torre, G('olhoR', () => new THREE.SphereGeometry(4, 8, 6)), mat('#ffffff'), 0, 5, 8, false); add(torre, G('pupilaR', () => new THREE.SphereGeometry(2.2, 8, 6)), mat('#ff2d37'), 0, 5, 11.5, false);
+    return { raiz: g, casco };
+  }
+  function atualizar3d(dt, t) {
+    const { cam } = R3, W = tela.width, H = tela.height, { w, h } = M.ARENA, lado = W >= 800 ? 220 : 0, aw = W - lado, ah = H - 110;
+    M3.quadro(R3, dt);
+    const tg = Math.tan(24 * Math.PI / 180), asp = aw / ah;
+    const d = Math.max(w * 1.08 / (2 * tg * asp), h * 1.22 / (2 * tg * .82)) * 1.0; // arena toda cabe
+    const tr = tremor > 0 ? (Math.random() - .5) * tremor : 0;
+    cam.position.set(w / 2 + tr * .3, d * .84, h / 2 + d * .55 + tr * .3); cam.lookAt(w / 2, 0, h / 2 + 10); cam.updateMatrixWorld();
+    lado ? cam.setViewOffset(W, H, lado / 2, 0, W, H) : cam.clearViewOffset(); cam.updateMatrixWorld();
+    R3.sol.position.set(w / 2 - 500, 1100, h / 2 - 300); R3.sol.target.position.set(w / 2, 0, h / 2); R3.sol.target.updateMatrixWorld();
+    const vivos = new Set();
+    for (const [id, nome, cor, x, y, ang, energia, vivo] of estado.robos) {
+      vivos.add(id);
+      let T = T3.get(id); if (!T) { T = tanque3d(cor, M.R); T3.set(id, T); R3.cena.add(T.raiz); T.vivo = true; }
+      if (T.vivo !== !!vivo) { T.vivo = !!vivo; T.casco.material = M3.mat(vivo ? cor : '#3a3d45'); }
+      T.raiz.position.set(x, vivo ? 0 : -3, y); T.raiz.rotation.y = Math.PI / 2 - ang;
+    }
+    for (const [id, T] of T3) if (!vivos.has(id)) { R3.cena.remove(T.raiz); T3.delete(id); }
+    while (balas3.length < estado.balas.length) { const m = new THREE.Mesh(M3.G('bala', () => new THREE.SphereGeometry(1, 8, 6)), M3.basico('#ffe14d')); R3.cena.add(m); balas3.push(m); }
+    balas3.forEach((m, i) => { const b = estado.balas[i]; m.visible = !!b; if (!b) return; const forte = b[2]; m.material = M3.basico(forte ? '#ff8a1f' : '#ffe14d'); m.scale.setScalar(forte ? 9 : 6); m.position.set(b[0], 22, b[1]); });
+    R3.ren.render(R3.cena, cam);
+  }
+  function sobre3d(agora) { // por cima do 3D: cones de visão, anéis, nomes, energia, rastro das balas e efeitos
+    const { w, h } = M.ARENA, W = tela.width, pu = M3.escala(R3, w / 2, h / 2);
+    for (const [id, , cor, x, y, ang, , vivo] of estado.robos) { // campo de visão: setor no chão
+      if (!vivo) continue;
+      const c = px3(x, 0, y); ctx.fillStyle = id === eu ? '#ffffff26' : cor + '1c'; ctx.beginPath(); ctx.moveTo(c[0], c[1]);
+      for (let k = 0; k <= 12; k++) { const a = ang - M.CONE + 2 * M.CONE * k / 12, q = px3(x + Math.cos(a) * M.VISAO, 0, y + Math.sin(a) * M.VISAO); ctx.lineTo(q[0], q[1]); }
+      ctx.fill();
+    }
+    for (const [x, y, forte, ang] of estado.balas) { // rastro
+      const a = px3(x, 22, y), b = px3(x - Math.cos(ang) * (forte ? 60 : 45), 22, y - Math.sin(ang) * (forte ? 60 : 45)), cor = forte ? '#ff8a1f' : '#ffe14d';
+      const g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]); g.addColorStop(0, cor); g.addColorStop(1, cor + '00'); ctx.strokeStyle = g; ctx.lineWidth = (forte ? 12 : 8) * pu; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    for (const [id, nome, cor, x, y, ang, energia, vivo, acao] of estado.robos) {
+      if (!vivo) { if (Math.random() < .06) fumacas.push({ x, y, em: agora }); continue; }
+      if (id === eu) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.setLineDash([12, 9]); ctx.lineDashOffset = -agora / 30; anel3(ctx, x, y, M.R + 20); ctx.stroke(); ctx.setLineDash([]); }
+      const c = px3(x, 36, y), bw = Math.max(46, 68 * pu * 1.6);
+      ctx.fillStyle = '#000b'; ctx.beginPath(); ctx.roundRect(c[0] - bw / 2, c[1] - 30, bw, 11, 5); ctx.fill();
+      ctx.fillStyle = energia > 50 ? '#3ddc68' : energia > 25 ? '#ffc21a' : '#ff4f45'; ctx.beginPath(); ctx.roundRect(c[0] - bw / 2 + 2, c[1] - 28, Math.max(4, (bw - 4) * Math.min(1, energia / 100)), 7, 3); ctx.fill();
+      ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 5; ctx.font = 'bold 15px system-ui';
+      ctx.strokeText(nome, c[0], c[1] - 38); ctx.fillStyle = id === eu ? '#ffe14d' : '#fff'; ctx.fillText(nome, c[0], c[1] - 38);
+      if (acao) { ctx.font = 'bold 13px system-ui'; ctx.strokeText(acao, c[0], c[1] + 24); ctx.fillStyle = '#ffd60a'; ctx.fillText(acao, c[0], c[1] + 24); }
+    }
+    fumacas = fumacas.filter(f => agora - f.em < 1400);
+    for (const f of fumacas) { const k = (agora - f.em) / 1400, c = px3(f.x + k * 30, 14 + k * 60, f.y); ctx.fillStyle = `rgba(140,145,160,${.35 * (1 - k)})`; ctx.beginPath(); ctx.arc(c[0], c[1], (10 + k * 26) * pu, 0, 7); ctx.fill(); }
+    fx = fx.filter(e => agora - e.em < e.dura);
+    for (const e of fx) {
+      const k = (agora - e.em) / e.dura; ctx.globalAlpha = 1 - k;
+      if (e.tipo === 'clarao') { const c = px3(e.x + Math.cos(e.ang) * 46, 24, e.y + Math.sin(e.ang) * 46); ctx.fillStyle = '#ffe66d'; ctx.beginPath(); ctx.arc(c[0], c[1], 14 * pu * (1 + k), 0, 7); ctx.fill(); }
+      else if (e.tipo === 'faisca') { ctx.strokeStyle = e.cor; ctx.lineWidth = 3; for (let i = 0; i < e.n; i++) { const a = i * 6.283 / e.n + e.x, d0 = k * e.raio, d1 = d0 + 16 * (1 - k), p = px3(e.x + Math.cos(a) * d0, 20, e.y + Math.sin(a) * d0), q = px3(e.x + Math.cos(a) * d1, 20, e.y + Math.sin(a) * d1); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); } }
+      else if (e.tipo === 'bola') { const c = px3(e.x, 20, e.y), r = (20 + k * 130) * pu, g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r); g.addColorStop(0, '#fff'); g.addColorStop(.35, '#ffd21a'); g.addColorStop(.7, '#ff6a1f'); g.addColorStop(1, '#ff6a1f00'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 7); ctx.fill(); }
+      else { const c = px3(e.x, 40, e.y); ctx.font = `900 ${Math.round(e.tam * .8)}px system-ui`; ctx.textAlign = 'center'; ctx.strokeStyle = '#000'; ctx.lineWidth = 5; ctx.strokeText(e.texto, c[0], c[1] - k * 60); ctx.fillStyle = e.cor; ctx.fillText(e.texto, c[0], c[1] - k * 60); }
+      ctx.globalAlpha = 1;
+    }
+    if (estado.tempo >= 60 && !estado.resultado) { const p = ctx.createRadialGradient(W / 2, tela.height / 2, tela.height * .35, W / 2, tela.height / 2, W * .6); p.addColorStop(0, '#ff3b3000'); p.addColorStop(1, `rgba(255,59,48,${.3 + .15 * Math.sin(agora / 180)})`); ctx.fillStyle = p; ctx.fillRect(0, 0, W, tela.height); } // energia caindo
+  }
+
   function quadro(agora) {
     if (!ativo) return;
     requestAnimationFrame(quadro);
     const dt = Math.min(0.05, (agora - ultimoQuadro) / 1000 || 0.016);
     ultimoQuadro = agora;
     if (fase === 'montar') {
+      if (R3) R3.canvas.style.display = 'none';
       if (!treino || M.terminou(treino)) novoTreino();
       M.passo(treino, dt);
       treino.eventos.length = 0;
@@ -212,13 +295,16 @@
       return;
     }
     const W = tela.width, H = tela.height;
-    ctx.fillStyle = '#0b0e14'; ctx.fillRect(0, 0, W, H);
-    if (!estado) return;
-    tremor = Math.max(0, tremor - dt * 50);
+    ctx.clearRect(0, 0, W, H);
+    const fundoTxt = txt => { ctx.fillStyle = '#0b0e14'; ctx.fillRect(0, 0, W, H); escrever(txt, W / 2, H / 2, 28); };
+    if (!window.THREE) return fundoTxt('Carregando 3D…');
+    if (!R3) { try { R3 = M3.criar(tela, { fundo: '#0b0e14', cx: M.ARENA.w / 2, cz: M.ARENA.h / 2, sw: 1000, sd: 700 }); } catch (e) { ativo = false; alert('Seu navegador não conseguiu ligar o 3D (WebGL).'); return; } }
+    R3.canvas.style.display = 'block';
+    if (!estado) return fundoTxt('Conectando…');
+    if (!R3.montado) montar3d();
     const lado = W >= 800 ? 220 : 0; // placar ao lado quando há espaço
-    ctx.save(); ctx.translate(0, 62); // faixa de cima para o título
-    cena(ctx, estado.robos, estado.balas, W - lado, H - 110, true, estado.tempo);
-    ctx.restore();
+    atualizar3d(dt, agora / 1000); sobre3d(agora);
+    tremor = Math.max(0, tremor - dt * 50);
     escrever(`Batalha ${estado.batalha} de ${estado.total} · ${estado.tempo}s`, (W - lado) / 2, 28, 22);
     if (estado.tempo >= 60 && !estado.resultado) escrever('⚠ Energia caindo!', (W - lado) / 2, 52, 16, '#ff6b61');
     if (lado) {
@@ -277,13 +363,14 @@
     ativo = false; fase = '';
     $('oficinaRobo').hidden = true;
     tela.style.display = 'none';
+    if (R3) { R3.ren.dispose(); R3.ren.forceContextLoss(); R3.canvas.remove(); R3 = null; T3.clear(); balas3 = []; }
     $('mudo').hidden = true;
   }
 
   jogos.robos = {
     iniciar() {
       if (ativo) return;
-      ativo = true; estado = null; fx = []; fumacas = []; mortes = []; tremor = 0;
+      ativo = true; estado = null; fx = []; fumacas = []; mortes = []; tremor = 0; M3.carregar();
       requestAnimationFrame(quadro);
     },
     receber(m) {

@@ -3,6 +3,7 @@
 const ARENA = { w: 1600, h: 700 };
 const CHAO = 600, G = 3400, PULO = 1280, VEL = 500, ALTURA = 95; // luta de rua: tudo rápido
 const FLIP = { dura: .72, vel: 420 }; // mortal: pula e aperta uma seta; no giro dá para chutar ou socar
+const FAT_DUR = 8.2;
 const DASH = { tempo: .18, vel: 1150, janela: .25 };
 const ESPERA_S = 4, FIM_RODADA_S = 4, CHAVE_S = 7, EMOJIS = 4;
 
@@ -25,7 +26,7 @@ const GOLPES = {
   furia:    { dura: 1.7, golpes: [.3, .45, .6, .75, .9, 1.05, 1.2, 1.4], alcance: 115, dano: 4, danoFinal: 10, stun: .4, knock: 60, zona: 'medio', lanca: 700, especial: true, custo: 100, invenc: 1.7, avanca: 70 },
   // do GIF de referência: voadora de corpo inteiro e arremesso por cima do ombro
   mergulho: { dura: .55, golpes: [.1, .22], alcance: 120, dano: 11, stun: .5, knock: 420, zona: 'medio', derruba: true, especial: true, custo: 25, avanca: 520 },
-  fatality: { dura: 2.6, golpes: [], alcance: 0, especial: true, custo: 0 }, // só animação: o vencedor finaliza o derrotado
+  fatality: { dura: FAT_DUR, golpes: [], alcance: 0, especial: true, custo: 0 }, // só animação: o vencedor finaliza o derrotado
   arremesso:{ dura: .6, golpes: [.18], alcance: 75, dano: 12, stun: .5, knock: 330, zona: 'medio', derruba: true, lanca: 650, joga: true, especial: true, custo: 20 },
 };
 // golpes mais rápidos: encurta os tempos (o dano continua o mesmo)
@@ -36,6 +37,17 @@ for (const g of Object.values(GOLPES)) {
   g.alcance *= .85;
 }
 const NOMES = Object.keys(GOLPES);
+// fatalities (o cliente tem a mesma tabela): golpes = instantes de cada pancada; lanca = golpe final; impacto = quando o derrotado chega ao destino
+// 0 chuva de socos: colado no prédio · 1 furacão de chutes: voa e planta bananeira no asfalto · 2 quebra-ossos: vai para a lixeira
+// 3 fúria do dragão: fica pendurado no poste · 4 pisão do mestre: vira panqueca
+const seq = (a, b, p) => { const r = []; for (let t = a; t < b; t += p) r.push(+t.toFixed(2)); return r; };
+const FATS = [
+  { golpes: seq(.9, 3.1, .2), lanca: 3.2, impacto: 3.55 },
+  { golpes: seq(1, 2.9, .3), lanca: 3.1, impacto: 4.7 },
+  { golpes: [1, 1.9, 2.8], lanca: 3.6, impacto: 4.4 },
+  { golpes: [1, 1.7, 2.4], lanca: 3, impacto: 4 },
+  { golpes: seq(.9, 2.78, .17), lanca: 3, impacto: 3.7 },
+];
 const PROJETIL = { dano: 10, stun: .4, knock: 200, zona: 'medio' };
 const TECLAS = ['e', 'd', 'c', 'b', 'def', 'soco', 'chute'];
 const NIVEIS = { // reacao: chance de defender; cancela: chance de emendar o próximo golpe; especial: chance de usar especial
@@ -166,7 +178,7 @@ function tecla(sala, p, k, v) {
   if (k.length === 1) {
     l.hist.push({ c: k.toUpperCase(), t: sala.relogio }); l.hist = l.hist.slice(-6);
     if (k === 'c' && l.y >= CHAO && l.estado === 'livre' && !l.atq) { // toque curto também pula; com seta segurada, já sai girando
-      l.vy = -PULO;
+      l.vy = -PULO; l.cSolta = true;
       if (l.tec.d !== l.tec.e) comecarFlip(l, l.tec.d ? 'd' : 'e');
     }
     if ((k === 'e' || k === 'd') && l.y < CHAO - 15 && l.estado === 'livre' && !l.atq) comecarFlip(l, k); // seta no ar
@@ -312,7 +324,8 @@ function mover(sala, p, dt) {
       if (l.dash > 0) { l.dash -= dt; l.vx = l.dashDir * DASH.vel; }
       else if (m) l.vx = m.avanca && l.y >= CHAO ? l.face * m.avanca : m.avanca ? l.vx : 0;
       else l.vx = l.agachado || l.defende ? 0 : ((t.d ? 1 : 0) - (t.e ? 1 : 0)) * VEL;
-      if (t.c && !l.atq) l.vy = -PULO;
+      if (!t.c) l.cSolta = false;
+      else if (!l.atq && !l.cSolta) { l.vy = -PULO; l.cSolta = true; } // segurar a seta não repete o pulo
     }
     if (l.flip && ((l.flip.t += dt) >= FLIP.dura || (l.y >= CHAO && l.flip.t > .1))) l.flip = null;
     const a = l.atq;
@@ -380,9 +393,15 @@ function fimDaRodada(sala) {
     const V = venc.l, A = alvo.l;
     V.face = A.x >= V.x ? 1 : -1; V.x = Math.max(80, Math.min(ARENA.w - 80, A.x - V.face * 75)); V.vx = 0; V.estado = 'livre'; V.stun = 0; V.atq = null; V.buf = null;
     V.atq = { nome: 'fatality', t: 0, i: 0, acertou: false }; V.inv = 9;
-    sala.fat = { venc: venc.id, alvo: alvo.id, feito: false };
-    sala.espera = 4.8;
-    sala.ev.push(['fat0', venc.id]);
+    let k; do k = Math.random() * FATS.length | 0; while (k === sala.ultFat && FATS.length > 1);
+    sala.ultFat = k;
+    const dir = A.x + V.face * 420 > 140 && A.x + V.face * 420 < ARENA.w - 140 ? V.face : -V.face;
+    A.vx = 0;
+    // destino do derrotado: prédio (0), onde caiu (1 e 4), lixeira à direita (2), braço do poste mais perto (3)
+    const xf = k === 0 ? Math.max(140, Math.min(ARENA.w - 140, A.x + dir * 420)) : k === 2 ? 1420 : k === 3 ? (A.x < 480 ? 120 : 840) + 30 : A.x;
+    sala.fat = { venc: venc.id, alvo: alvo.id, k, t: 0, xf: xf | 0 };
+    sala.espera = FAT_DUR + .4;
+    sala.ev.push(['fat0', venc.id, k]);
   }
   return lista;
 }
@@ -407,9 +426,10 @@ function tick(sala, dt, avisar) {
   } else if (sala.fase === 'fimRodada') {
     todos(sala).forEach(p => mover(sala, p, dt));
     const F = sala.fat, V = F && sala.jogadores.get(F.venc), A = F && sala.jogadores.get(F.alvo);
-    if (F && !F.feito && V?.l.atq && V.l.atq.t >= 1.05) {
-      F.feito = true; A.l.vy = -1150; A.l.vx = V.l.face * 260; A.l.y = Math.min(A.l.y, CHAO - 1);
-      sala.ev.push(['fat1', A.l.x | 0, A.l.y - 60 | 0]);
+    if (F && V && A) {
+      const D = FATS[F.k], antes = F.t; F.t += dt;
+      for (const b of D.golpes) if (antes < b && F.t >= b) sala.ev.push(['fath', A.l.x | 0, CHAO - 130, F.k]);
+      if (antes < D.impacto && F.t >= D.impacto) sala.ev.push(['fat1', F.xf]);
     }
     if ((sala.espera -= dt) <= 0) {
       if (sala.torneio) {
@@ -421,6 +441,7 @@ function tick(sala, dt, avisar) {
   const lista = todos(sala);
   avisar({
     torneio: !!sala.torneio, chave: sala.torneio ? chaveParaCliente(sala) : null,
+    fat: sala.fat ? { k: sala.fat.k, t: +sala.fat.t.toFixed(2), v: sala.fat.venc, a: sala.fat.alvo, xf: sala.fat.xf } : null,
     t: 'estado', fase: sala.fase, tempo: Math.max(0, sala.tempo), espera: Math.max(0, sala.espera), rodada: sala.rodada, total: sala.total, vencedor: sala.vencedor,
     ev: sala.ev.splice(0),
     proj: sala.proj.map(q => [q.x | 0, q.y | 0, Math.sign(q.vx), q.dono]),

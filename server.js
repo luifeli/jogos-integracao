@@ -12,17 +12,21 @@ const Luta = require('./luta.js');
 const Ar = require('./ar.js');
 const Macaco = require('./macaco.js');
 const Barco = require('./barco.js');
+const Guerra = require('./guerra.js');
+const Pernilongo = require('./pernilongo.js');
+const Canhao = require('./canhao.js');
+const Mundo = require('./mundo.js');
 const Ranking = require('./ranking.js');
 const Robos = require('./robos.js');
 const M = require('./public/robos-motor.js');
-const REGRAS = { queimada: Q, baloes: B, robos: Robos, luta: Luta, ar: Ar, macaco: Macaco, barco: Barco }; // jogos com regras em módulo próprio
+const REGRAS = { queimada: Q, baloes: B, robos: Robos, luta: Luta, ar: Ar, macaco: Macaco, barco: Barco, guerra: Guerra, pernilongo: Pernilongo, mundo: Mundo, canhao: Canhao }; // jogos com regras em módulo próprio
 
 const PORT = process.env.PORT || 3000;
 const OFICINA_S = Number(process.env.OFICINA_S) || 30; // tempo para upgrade entre fases
-const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js', '/luta.js': 'luta.js', '/controle.js': 'controle.js', '/ar.js': 'ar.js', '/macaco.js': 'macaco.js', '/barco.js': 'barco.js' };
+const ARQUIVOS = { '/': 'index.html', '/fisica.js': 'fisica.js', '/desenho.js': 'desenho.js', '/som.js': 'som.js', '/arena.js': 'arena.js', '/paintball.js': 'paintball.js', '/corrida.js': 'corrida.js', '/queimada.js': 'queimada.js', '/baloes.js': 'baloes.js', '/robos.js': 'robos.js', '/robos-motor.js': 'robos-motor.js', '/luta.js': 'luta.js', '/controle.js': 'controle.js', '/ar.js': 'ar.js', '/macaco.js': 'macaco.js', '/barco.js': 'barco.js', '/guerra.js': 'guerra.js', '/pernilongo.js': 'pernilongo.js', '/mundo.js': 'mundo.js', '/canhao.js': 'canhao.js', '/three.min.js': 'three.min.js', '/m3d.js': 'm3d.js', '/terra.js': 'terra.js' };
 
 // cada jogo tem seu endereço (/luta, /macaco...). JOGOS=luta,macaco liga só esses jogos neste servidor
-const TODOS = ['tinta', 'queimada', 'baloes', 'luta', 'ar', 'robos', 'corrida', 'macaco', 'barco'];
+const TODOS = ['tinta', 'queimada', 'baloes', 'luta', 'ar', 'robos', 'corrida', 'macaco', 'barco', 'guerra', 'pernilongo', 'mundo', 'canhao'];
 const ATIVOS = process.env.JOGOS ? process.env.JOGOS.split(',').map(x => x.trim()).filter(x => TODOS.includes(x)) : TODOS;
 
 // HUB=1: este servidor só mostra a página com o link de cada jogo (cada um roda em seu próprio servidor).
@@ -90,7 +94,7 @@ function nascer(sala, p) {
   [p.x, p.y] = melhor || [100, 100];
   p.vida = 3; p.morto = 0;
   p.gran ??= 2; p.granT ??= 0; // granadas: começa com 2 e ganha mais com o tempo
-  p.ef = {}; p.escudo = false; // ef: segundos que faltam de cada poder ou armadilha
+  p.ef = {}; p.pulo = 0; p.puloEspera = 0; p.escudo = false; // ef: segundos que faltam de cada poder ou armadilha
 }
 
 // lugar livre para um poder ou armadilha, longe dos jogadores e dos outros itens
@@ -209,6 +213,7 @@ function pegarItens(sala, dt) {
 }
 
 
+const PULO_T = .7; // segundos de um pulo
 function tickTinta(sala, dt) {
   sala.granadas ??= []; sala.explosoes ??= []; sala.sons ??= [];
   const contando = sala.espera > 0; // contagem regressiva: ninguém se mexe
@@ -219,6 +224,8 @@ function tickTinta(sala, dt) {
       if (p.vida <= 0) { if ((p.morto -= dt) <= 0) nascer(sala, p); return; }
       for (const k in p.ef) if ((p.ef[k] -= dt) <= 0) delete p.ef[k];
       p.recarga -= dt;
+      if (p.pulo > 0) { if ((p.pulo += dt) >= PULO_T) { p.pulo = 0; p.puloEspera = .6; } } // pulo: no ar, tiro não acerta
+      else { p.puloEspera = Math.max(0, (p.puloEspera || 0) - dt); if (p.input.pulo && p.puloEspera <= 0 && !p.ef.banana && !p.ef.urso) p.pulo = 1e-4; }
       if (p.gran < GRANADA.max && (p.granT += dt) >= GRANADA.volta) { p.gran++; p.granT = 0; }
       if (p.gran >= GRANADA.max) p.granT = 0;
       if (p.ef.drone) voarDrone(sala, p, dt);
@@ -255,7 +262,7 @@ function tickTinta(sala, dt) {
       if (naParede(t.x, t.y, 5)) { if (!t.fofo) manchas.push([t.x | 0, t.y | 0, t.cor]); return false; }
       for (const p of sala.jogadores.values()) {
         const autor = sala.jogadores.get(t.dono);
-        if (p.id === t.dono || p.vida <= 0 || Math.hypot(p.x - t.x, p.y - t.y) > 16 + t.r) continue;
+        if (p.id === t.dono || p.vida <= 0 || (p.pulo > PULO_T * .2 && p.pulo < PULO_T * .8) || Math.hypot(p.x - t.x, p.y - t.y) > 16 + t.r) continue;
         if (sala.extras?.times && autor && p.time === autor.time) continue; // o tiro passa pelo colega
         const envolvidos = autor ? [autor, p] : [p];
         if (t.fofo) { envolvidos.forEach(q => enviar(q, { t: 'fofo' })); return false; }
@@ -284,6 +291,7 @@ function tickTinta(sala, dt) {
       id: p.id, nome: p.nome, cor: p.cor, time: p.time, x: p.x | 0, y: p.y | 0, ang: p.input.ang, vida: p.vida, pontos: p.pontos,
       gran: p.gran, escudo: p.escudo, ef: Object.fromEntries(Object.entries(p.ef).map(([k, v]) => [k, decimo(v)])),
       drone: p.ef.drone && p.drone ? [p.drone.x | 0, p.drone.y | 0] : null,
+      pz: p.pulo > 0 ? +Math.sin(Math.PI * p.pulo / PULO_T).toFixed(2) : 0,
     })),
   });
   if (sala.tempo <= 0) { sala.estado = 'fim'; todos(sala, { t: 'fim' }); lobby(sala); }
@@ -385,6 +393,7 @@ function enderecoRede() {
 // fim de partida: cada pessoa (bots não) entra no ranking do jogo com os pontos que fez
 function fechar(sala) {
   sala.registrado = true;
+  if (sala.semRanking) return; // partida em equipe não entra no top
   const antes = Ranking.top(sala.jogo)[0] || null, meus = [];
   sala.jogadores.forEach(p => {
     if (p.nivel || !(p.pontos > 0)) return;
@@ -426,6 +435,24 @@ function comecar(sala, m) {
   } else if (sala.jogo === 'barco') {
     if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
     Barco.comecar(sala, m);
+    lobby(sala);
+  } else if (sala.jogo === 'pernilongo') {
+    const humanos = [...sala.jogadores.values()].filter(p => !p.nivel).length;
+    montarBots(sala, Math.max(m.bots | 0, 4 - humanos), m.nivel); // precisa de pelo menos 4 pessoas para ter ladrões e seguranças
+    Pernilongo.comecar(sala, m);
+    lobby(sala);
+  } else if (sala.jogo === 'canhao') {
+    if (sala.jogadores.size < 2) montarBots(sala, 2, m.nivel);
+    Canhao.comecar(sala, m);
+    lobby(sala);
+  } else if (sala.jogo === 'mundo') {
+    const humanos = [...sala.jogadores.values()].filter(p => !p.nivel).length;
+    montarBots(sala, Math.max(m.bots | 0, 4 - humanos), m.nivel); // corrida com menos de 4 fica sem graça
+    Mundo.comecar(sala, m);
+    lobby(sala);
+  } else if (sala.jogo === 'guerra') {
+    if (sala.jogadores.size < 2) montarBots(sala, 2, m.nivel);
+    Guerra.comecar(sala, m);
     lobby(sala);
   } else if (sala.jogo === 'macaco') {
     if (sala.jogadores.size < 2) montarBots(sala, 1, m.nivel);
@@ -486,7 +513,7 @@ wss.on('connection', ws => {
       p.cor = corLivre(sala);
       p.time = Q.menorTime(sala);
       sala.jogadores.set(p.id, p);
-      enviar(p, { t: 'oi', id: p.id, arena: { queimada: Q.QUADRA, baloes: B.CEU, robos: M.ARENA, luta: Luta.ARENA, ar: Ar.ARENA, barco: Barco.ARENA }[sala.jogo] || ARENA, paredes: PAREDES, rede: enderecoRede() });
+      enviar(p, { t: 'oi', id: p.id, arena: { queimada: Q.QUADRA, baloes: B.CEU, robos: M.ARENA, luta: Luta.ARENA, ar: Ar.ARENA, barco: Barco.ARENA, guerra: Guerra.ARENA, pernilongo: Pernilongo.ARENA, mundo: Mundo.ARENA, canhao: Canhao.ARENA }[sala.jogo] || ARENA, paredes: PAREDES, rede: enderecoRede() });
       if (sala.jogo === 'queimada' && sala.estado === 'jogando') Q.entrar(sala, p);
       if (sala.jogo === 'tinta' && sala.estado === 'jogando') nascer(sala, p);
       lobby(sala);
@@ -500,11 +527,17 @@ wss.on('connection', ws => {
       lobby(sala);
     } else if (m.t === 'comecar' && dono && (sala.estado === 'lobby' || sala.estado === 'fim')) comecar(sala, m);
     else if (m.t === 'input' && sala.estado === 'jogando') {
-      p.input = { w: !!m.w, a: !!m.a, s: !!m.s, d: !!m.d, tiro: !!m.tiro, pega: !!m.pega, gr: !!m.gr, dg: Number.isFinite(m.dg) ? m.dg : 400, forca: Number.isFinite(m.forca) ? Math.max(0, Math.min(1, m.forca)) : null, ang: Number.isFinite(m.ang) ? m.ang : 0 };
+      p.input = { w: !!m.w, a: !!m.a, s: !!m.s, d: !!m.d, pulo: !!m.pulo, tiro: !!m.tiro, pega: !!m.pega, freio: !!m.freio, voa: !!m.voa, gr: !!m.gr, dg: Number.isFinite(m.dg) ? m.dg : 400, mx: Number.isFinite(m.mx) ? Math.max(-1, Math.min(1, m.mx)) : undefined, my: Number.isFinite(m.my) ? Math.max(-1, Math.min(1, m.my)) : undefined, forca: Number.isFinite(m.forca) ? Math.max(0, Math.min(1, m.forca)) : null, ang: Number.isFinite(m.ang) ? m.ang : 0 };
     } else if (m.t === 'estilo') {
       const nome = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v); // o cliente ignora nomes que não conhece
       if (nome(m.som)) p.som = m.som;
       if (nome(m.frase)) p.frase = m.frase;
+    } else if (sala.jogo === 'canhao') {
+      Canhao.mensagem(sala, p, m);
+    } else if (sala.jogo === 'pernilongo') {
+      Pernilongo.mensagem(sala, p, m);
+    } else if (sala.jogo === 'guerra') {
+      Guerra.mensagem(sala, p, m, msg => todos(sala, msg));
     } else if (sala.jogo === 'robos') {
       Robos.mensagem(sala, p, m);
     } else if (sala.jogo === 'luta') {
@@ -572,7 +605,7 @@ if (require.main === module) setInterval(() => {
     if (sala.estado === 'fim' && !sala.registrado) fechar(sala);
     if (sala.jogo === 'tinta' && sala.estado === 'jogando') tickTinta(sala, dt);
     else if (REGRAS[sala.jogo] && sala.estado === 'jogando') {
-      REGRAS[sala.jogo].tick(sala, dt, msg => todos(sala, msg));
+      REGRAS[sala.jogo].tick(sala, dt, msg => todos(sala, msg), enviar);
       if (sala.estado === 'fim') lobby(sala);
     } else { correrBots(sala, dt); checarFase(sala); }
   });

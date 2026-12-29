@@ -3,6 +3,7 @@
   const ZONA = 0.35, ALCANCE = 220; // zona morta do analógico; distância do mouse virtual até o personagem
   const teclas = {}, mouse = { x: 0, y: 0, botao: false }, mira = { x: 0, y: -1 };
   let conectado = false;
+  const calmos = new Set(); // eixos/botões que já foram vistos em repouso: um que nasce 'apertado' (controle genérico descalibrado) é ignorado até voltar ao zero
 
   const tecla = (code, v) => {
     if (!!teclas[code] === v) return;
@@ -32,14 +33,15 @@
       if (mouse.botao) botaoMouse(false);
       return;
     }
-    const b = i => !!gp.buttons[i]?.pressed, ax = i => gp.axes[i] || 0;
+    gp.axes.forEach((v, i) => { if (Math.abs(v) < .2) calmos.add('a' + i); }); gp.buttons.forEach((x, i) => { if (!x.pressed) calmos.add('b' + i); });
+    const b = i => !!gp.buttons[i]?.pressed && calmos.has('b' + i), ax = i => calmos.has('a' + i) ? gp.axes[i] || 0 : 0;
     const esq = { x: ax(0) + b(15) - b(14), y: ax(1) + b(13) - b(12) }, dir = { x: ax(2), y: ax(3) };
     const forte = s => Math.hypot(s.x, s.y) > ZONA;
     const mover = (s, [cima, baixo, esquerda, direita]) => {
       tecla(cima, s.y < -ZONA); tecla(baixo, s.y > ZONA); tecla(esquerda, s.x < -ZONA); tecla(direita, s.x > ZONA);
     };
     const WASD = ['KeyW', 'KeyS', 'KeyA', 'KeyD'];
-    const RT = b(7) || gp.buttons[7]?.value > .5, LT = b(6) || gp.buttons[6]?.value > .5;
+    const RT = b(7) || (calmos.has('b7') && gp.buttons[7]?.value > .5), LT = b(6) || (calmos.has('b6') && gp.buttons[6]?.value > .5);
 
     if (jogo === 'corrida') { // gatilho direito ou A acelera; esquerdo ou B freia; o analógico também
       tecla('ArrowRight', RT || b(0) || esq.x > ZONA);
@@ -82,6 +84,6 @@
     document.body.append(aviso);
     setTimeout(() => aviso.remove(), 4000);
   });
-  addEventListener('gamepaddisconnected', () => { conectado = !![...navigator.getGamepads()].find(g => g); });
+  addEventListener('gamepaddisconnected', () => { calmos.clear(); conectado = !![...navigator.getGamepads()].find(g => g); });
   requestAnimationFrame(ler);
 })();

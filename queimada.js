@@ -23,8 +23,9 @@ function posicionar(p) {
   p.y = 60 + Math.random() * (QUADRA.h - 120);
 }
 
+const PULO_T = .7; // segundos de um pulo: no ar, a bola passa por baixo
 function zerar(p) {
-  Object.assign(p, { fora: false, carga: 0, agarra: 0, espera: 0, pegaAntes: false, escudo: false, turbo: 0, prox: null, mira: 0, cabeca: null });
+  Object.assign(p, { pulo: 0, puloEspera: 0, fora: false, carga: 0, agarra: 0, espera: 0, pegaAntes: false, escudo: false, turbo: 0, prox: null, mira: 0, cabeca: null });
 }
 
 const novaBola = (sala, x, y, extra = false) => {
@@ -147,6 +148,7 @@ function acertar(sala, b, avisar) {
     const agarrou = p.agarra > 0 && !b.fogo && deFrente(p, b);
     if (agarrou && maoLivre && !b.forte) { sala.sons.push(['agarrou', p.x | 0, p.y | 0]); p.agarra = 0; return pegar(b, p); }
     if (p.fora) continue; // cemitério não é queimado
+    if (p.pulo > PULO_T * .2 && p.pulo < PULO_T * .8) continue; // pulou: a bola passa
     const autor = sala.jogadores.get(b.de);
     if (agarrou && !maoLivre) sala.sons.push(['rebateu', p.x | 0, p.y | 0]); // de mão cheia, rebate com a própria bola
     else if (p.escudo) { p.escudo = false; sala.sons.push(['rebateu', p.x | 0, p.y | 0]); }
@@ -209,6 +211,8 @@ function jogar(sala, dt, avisar) {
     p.agarra -= dt; p.espera -= dt; p.turbo -= dt;
     if (p.nivel) BOTS.queimada(sala, p, dt, QUADRA);
     const i = p.input;
+    if (p.pulo > 0) { if ((p.pulo += dt) >= PULO_T) { p.pulo = 0; p.puloEspera = .6; } }
+    else { p.puloEspera = Math.max(0, (p.puloEspera || 0) - dt); if (i.pulo && p.puloEspera <= 0) p.pulo = 1e-4; }
     const dx = (i.d ? 1 : 0) - (i.a ? 1 : 0), dy = (i.s ? 1 : 0) - (i.w ? 1 : 0), n = Math.hypot(dx, dy) || 1;
     const vel = (p.turbo > 0 ? 370 : 260) * dt, [a, b] = limites(p);
     p.x = prender(p.x + dx / n * vel, a + R, b - R);
@@ -262,7 +266,7 @@ function tick(sala, dt, avisar) {
       const b = bolaDe(sala, p);
       return {
         id: p.id, nome: p.nome, time: p.time, x: p.x | 0, y: p.y | 0, ang: p.input.ang, fora: p.fora,
-        mao: b ? d(Math.max(0, SEG_MAO - b.mao)) : 0, carga: d(p.carga), agarra: p.agarra > 0, escudo: p.escudo, prox: p.prox, turbo: p.turbo > 0, pontos: p.pontos,
+        pz: p.pulo > 0 ? d(Math.sin(Math.PI * p.pulo / PULO_T)) : 0, mao: b ? d(Math.max(0, SEG_MAO - b.mao)) : 0, carga: d(p.carga), agarra: p.agarra > 0, escudo: p.escudo, prox: p.prox, turbo: p.turbo > 0, pontos: p.pontos,
       };
     }),
   });

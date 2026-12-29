@@ -89,3 +89,39 @@ services:
     envVars:
       - key: JOGOS
         value: barco
+  - type: web
+    name: jogos-guerra
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: guerra
+  - type: web
+    name: jogos-pernilongo
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: pernilongo
+  - type: web
+    name: jogos-mundo
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: mundo
+  - type: web
+    name: jogos-canhao
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: JOGOS
+        value: canhao

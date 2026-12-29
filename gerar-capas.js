@@ -18,7 +18,8 @@ const SAI_DA_BORDA = `(() => { const c = document.getElementById('tela'), g = c.
 
 const JOGOS = {
   tinta: { bots: 5, s: 19, nivel: 'facil', mover: SAI_DA_BORDA }, queimada: { bots: 4, s: 22 }, baloes: { bots: 3, s: 12 }, luta: { bots: 1, s: 6, clip: [0, 200, 420], foco: FOCO_LUTA, depois: "dispatchEvent(new KeyboardEvent('keydown', { key: 'h', code: 'KeyH' }))" },
-  ar: { bots: 3, s: 14 }, barco: { bots: 5, s: 35, antes: 'window.CAPA = 1' }, macaco: { bots: 3, s: 45, antes: 'window.CAPA = 1' }, robos: { bots: 3, s: 10, antes: "setTimeout(() => $('roboPronto').click(), 2500)", s2: 14 },
+  ar: { bots: 3, s: 14 }, barco: { bots: 5, s: 35, antes: 'window.CAPA = 1' }, guerra: { bots: 3, s: 36, antes: 'window.CAPA = 1' }, pernilongo: { bots: 5, s: 14, antes: 'window.CAPA = 1' }, mundo: { bots: 5, s: 8 }, macaco: { bots: 3, s: 45, antes: 'window.CAPA = 1' }, robos: { bots: 3, s: 10, antes: "setTimeout(() => $('roboPronto').click(), 2500)", s2: 14 },
+  canhao: { bots: 4, s: 12 },
   corrida: { bots: 3, s: 5, tecla: 'd', s2: 6, x: 230 },
 };
 (async () => {
@@ -26,7 +27,7 @@ const JOGOS = {
   const srv = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT: PORTA }, stdio: 'ignore' });
   await espera(800);
   const perfil = path.join(os.tmpdir(), 'capas-' + Date.now());
-  const edge = spawn(EDGE, ['--headless', '--disable-gpu', '--no-first-run', `--remote-debugging-port=${DEBUG}`, `--user-data-dir=${perfil}`, '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
+  const edge = spawn(EDGE, ['--headless', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-first-run', `--remote-debugging-port=${DEBUG}`, `--user-data-dir=${perfil}`, '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
   let pagina; for (let i = 0; i < 100 && !pagina; i++) { await espera(300); try { pagina = (await (await fetch(`http://127.0.0.1:${DEBUG}/json`)).json()).find(p => p.type === 'page'); } catch {} }
   const ws = new WebSocket(pagina.webSocketDebuggerUrl); await new Promise(r => ws.on('open', r));
   let n = 0; const cdp = (method, params) => new Promise(r => { const id = ++n; const f = d => { const m = JSON.parse(d); if (m.id === id) { ws.off('message', f); r(m.result); } }; ws.on('message', f); ws.send(JSON.stringify({ id, method, params })); });

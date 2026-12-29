@@ -84,7 +84,7 @@ const tec = (s, id, ...ks) => ks.forEach(k => { L.tecla(s, s.jogadores.get(id), 
   tec(s, 1, 'soco'); passar(s, 1);
   assert.strictEqual(s.fase, 'fimRodada');
   assert.strictEqual(s.jogadores.get(1).pontos, 7); // 5 da rodada + 2 do K.O.
-  passar(s, 5);
+  passar(s, 10);
   assert.strictEqual(s.estado, 'fim');
 }
 { // bots de cada nível terminam partidas e quem é melhor vence mais

@@ -8,14 +8,17 @@
     escudo: { icone: '🛡️', nome: 'Escudo', desc: 'segura uma queimada' },
     turbo:  { icone: '⚡', nome: 'Turbo', desc: 'você corre mais' },
   };
-  const teclas = { w: false, a: false, s: false, d: false, tiro: false };
+  const teclas = { w: false, a: false, s: false, d: false, pulo: false, tiro: false };
+  let camModo = 0; // 0 normal, 1 alta, 2 primeira pessoa (C troca); Shift pula
+  const mudarCamera = () => { camModo = (camModo + 1) % (toque || celular ? 2 : 3); if (camModo === 2) tela.requestPointerLock?.(); else document.exitPointerLock?.(); };
+  addEventListener('keydown', e => { if (ativo && !e.repeat && e.code === 'KeyC') mudarCamera(); });
   const mouse = { x: 0, y: 0 };
   let cliqueRapido = false, agarrar = false; // toques curtos não podem se perder entre um envio e outro
   let final = null; // puxada solta: vai em alguns envios para não se perder
   let efeitos = [], tremor = 0, antes = 0, cache = null;
   let estado = null, avisos = [], destaque = null, ativo = false, ang = 0, timer = null, toque = false, posicoes = {};
 
-  const MAPA = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd' };
+  const MAPA = { ShiftLeft: 'pulo', ShiftRight: 'pulo', KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd' };
   const tecla = v => e => {
     if (!ativo) return;
     if (MAPA[e.code]) { teclas[MAPA[e.code]] = v; e.preventDefault(); }
@@ -23,7 +26,7 @@
   };
   addEventListener('keydown', tecla(true));
   addEventListener('keyup', tecla(false));
-  addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; if (ativo && camModo === 2 && document.pointerLockElement === tela) ang += e.movementX * .003; }); // 1ª pessoa: o mouse gira o corpo
   addEventListener('mousedown', e => {
     if (!ativo || toque || e.target !== tela) return;
     if (e.button === 0) estilingue.ligado() ? estilingue.comecar(e) : (teclas.tiro = cliqueRapido = true);
@@ -135,32 +138,6 @@
     const em = performance.now();
     for (let i = 0; i < n; i++) { const a = Math.random() * 7, f = v * (.3 + Math.random()); efeitos.push({ k: 'p', x, y, vx: Math.cos(a) * f, vy: Math.sin(a) * f, cor: cores[i % cores.length], r: 3 + Math.random() * 4, em, dura: 450 + Math.random() * 400 }); }
   }
-  function desenharEfeitos(agora, dt) {
-    efeitos = efeitos.filter(e => agora - e.em < e.dura);
-    for (const e of efeitos) {
-      const t = (agora - e.em) / e.dura;
-      ctx.globalAlpha = 1 - t * t;
-      if (e.k === 'p') { e.x += e.vx * dt; e.y += e.vy * dt; e.vx *= .96; e.vy *= .96; circulo(e.x, e.y, e.r * (1 - t * .5), e.cor); }
-      else if (e.k === 'onda') { ctx.strokeStyle = e.cor; ctx.lineWidth = 6 * (1 - t); ctx.beginPath(); ctx.arc(e.x, e.y, 10 + e.r * t, 0, 7); ctx.stroke(); }
-      else escrever(e.texto, e.x, e.y - t * 60, e.tam * (1 + (1 - t) * .3), e.cor);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function bola(x, y, fogo, viva, vx, vy) {
-    const quente = fogo && fogo !== 2, giro = (x + y) * 0.06;
-    if (viva) for (let i = 1; i < 5; i++) circulo(x - vx * i * 0.016, y - vy * i * 0.016, 12 - i * 2, fogo === 2 ? '#ff2d2d99' : quente ? '#ff7a0088' : '#fff4');
-    ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(x + 2, y + 10, 11, 5, 0, 0, 7); ctx.fill();
-    if (quente) circulo(x, y, 17, '#ff7a0044');
-    circulo(x, y, 12, quente ? '#ff5a1f' : '#ffd60a');
-    ctx.save(); ctx.translate(x, y); ctx.rotate(giro); ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.clip();
-    ctx.strokeStyle = quente ? '#ffd60a' : '#c2410c'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(-10, 0, 11, -1, 1); ctx.moveTo(-12, 0); ctx.lineTo(12, 0); ctx.stroke(); // costuras
-    ctx.restore();
-    circulo(x - 4, y - 5, 3.5, '#fffc');
-    if (!viva) { ctx.globalAlpha = .35; circulo(x, y, 12, '#5a3a1a'); ctx.globalAlpha = 1; } // parada: não queima mais
-  }
-
   function explicar(W, H) {
     const linhas = estado.rodada === 1 ? [
       'Bola no ar queima. Depois de bater na parede ou no chão, não.',
@@ -191,60 +168,124 @@
     }
   }
 
+  // ---------- visão em 3D (base em m3d.js): quadra de madeira, jogadores e bolas em 3D; marcas e efeitos por cima ----------
+  let R = null, P3 = new Map(), bolas3 = [];
+  const PELE = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'], CABELO = ['#2b1b0e', '#6b4423', '#d9a441', '#151515', '#b5651d', '#cfcfcf'];
+  const px3 = (x, h, z) => R ? M3.proj(R, x, h, z) : [1e9, 1e9, 0];
+  const anel3 = (x, z, r) => M3.anel(R, ctx, x, z, r);
+
+  function montar3d() {
+    const { w, h } = arena, M = 40, cena = R.cena;
+    if (!cache) pintarQuadra();
+    const piso = new THREE.Mesh(new THREE.PlaneGeometry(w + 2 * M, h + 2 * M), new THREE.MeshLambertMaterial({ map: Object.assign(new THREE.CanvasTexture(cache), { anisotropy: 4 }) }));
+    piso.rotation.x = -Math.PI / 2; piso.position.set(w / 2, 0, h / 2); piso.receiveShadow = true; cena.add(piso);
+    const caixas = [], K = (x, y, ww, d, alt, cor) => caixas.push({ x: x + ww / 2, y: alt / 2, z: y + d / 2, w: ww, h: alt, d, cor });
+    K(-M, -M - 8, w + 2 * M, 8, 22, '#3a2a1c'); K(-M, h + M, w + 2 * M, 8, 22, '#3a2a1c'); K(-M - 8, -M, 8, h + 2 * M, 22, '#3a2a1c'); K(w + M, -M, 8, h + 2 * M, 22, '#3a2a1c'); // grade baixa em volta
+    // traves de cada cemitério ficam só na textura; aqui as redes de proteção da torcida
+    M3.fundir(cena, caixas);
+    R.montado = true;
+  }
+  function boneco3d(j) {
+    const { mat, G } = M3, P = M3.boneco({ camisa: CORES[j.time], calca: '#1c1c28', pele: PELE[j.id % 5], cabelo: CABELO[j.id % 6], acess: 0 });
+    const f = new THREE.Mesh(G('faixa', () => new THREE.TorusGeometry(7.4, 1.1, 6, 16)), mat('#ffffff')); f.rotation.x = Math.PI / 2; f.position.y = 2.2; P.cabeca.add(f);
+    P.escudo = new THREE.Mesh(G('escudoq', () => new THREE.SphereGeometry(27, 16, 12)), M3.basico('#7fd4ff', { transparent: true, opacity: .28, depthWrite: false })); P.escudo.position.y = 24; P.escudo.visible = false; P.raiz.add(P.escudo);
+    P.s = { mov: false, ph: Math.random() * 6, fx: 0, fy: 1 };
+    return P;
+  }
+  function atualizar3d(meu, dt, t, agora) {
+    const { cam } = R, W = tela.width, H = tela.height;
+    M3.quadro(R, dt);
+    const z = Math.max(.75, Math.min(1.3, H / 700, W / 1000)); // telas pequenas afastam a câmera
+    const sx = tremor > 0 ? (Math.random() - .5) * tremor : 0, sz = tremor > 0 ? (Math.random() - .5) * tremor : 0; tremor = Math.max(0, tremor - dt * 50);
+    const tx = Math.max(0, Math.min(arena.w, meu.x)), tz = Math.max(0, Math.min(arena.h, meu.y));
+    R.alvo.x += (tx - R.alvo.x) * Math.min(1, dt * 8); R.alvo.z += (tz - R.alvo.z) * Math.min(1, dt * 8);
+    const fps = camModo === 2, fov = fps ? 72 : 48, eu_ = estado.jogadores.find(j => j.id === eu), alt = (eu_?.pz || 0) * 32;
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    if (fps && eu_) { cam.position.set(eu_.x + sx * .3, 42 + alt, eu_.y + sz * .3); cam.lookAt(eu_.x + Math.cos(ang) * 100, 36 + alt, eu_.y + Math.sin(ang) * 100); }
+    else if (camModo === 1) { cam.position.set(R.alvo.x + sx * .3, 680 / z, R.alvo.z + 230 / z + sz * .3); cam.lookAt(R.alvo.x, 0, R.alvo.z); }
+    else { cam.position.set(R.alvo.x + sx * .3, 420 / z, R.alvo.z + 320 / z + sz * .3); cam.lookAt(R.alvo.x, 0, R.alvo.z); }
+    cam.updateMatrixWorld();
+    R.sol.position.set(R.alvo.x - 250, 560, R.alvo.z - 220); R.sol.target.position.set(R.alvo.x, 0, R.alvo.z + 40); R.sol.target.updateMatrixWorld();
+    const vivos = new Set(), bolasDesenho = [];
+    for (const j of estado.jogadores) {
+      vivos.add(j.id);
+      let P = P3.get(j.id); if (!P) { P = boneco3d(j); P3.set(j.id, P); R.cena.add(P.raiz); }
+      const p = posicoes[j.id] ||= { x: j.x, y: j.y, andou: 0 };
+      if (p.x !== j.x || p.y !== j.y) Object.assign(p, { x: j.x, y: j.y, andou: agora });
+      const mira = j.id === eu ? ang : j.ang, s = P.s;
+      s.mov = agora - p.andou < 120; if (s.mov) s.ph += dt * 11; s.fx = Math.cos(mira); s.fy = Math.sin(mira);
+      M3.andar(P, j.x, j.y, s, dt, t, j.id);
+      P.raiz.visible = !(fps && j.id === eu); P.raiz.position.y = (j.pz || 0) * 32; // pulo
+      if (j.mao) { P.braD.rotation.x = -1.3; P.braE.rotation.x = -1.3; P.braE.rotation.y = .5; P.braD.rotation.y = -.5; bolasDesenho.push([j.x + Math.cos(mira) * 15, j.y + Math.sin(mira) * 15, j.prox === 'fogo' ? 1 : 0, 0, 1]); }
+      else if (j.carga > 0) { P.braD.rotation.x = -2.6 * Math.min(1, j.carga + .3); }
+      if (j.agarra) { P.braD.rotation.x = -1.6; P.braE.rotation.x = -1.6; }
+      P.corpo.rotation.x = j.fora ? .3 : 0;
+      P.escudo.visible = !!j.escudo;
+    }
+    for (const [id, P] of P3) if (!vivos.has(id)) { R.cena.remove(P.raiz); P3.delete(id); }
+    // bolas: soltas (estado.bolas) e nas mãos
+    const todas = estado.bolas.map(([x, y, viva, , fogo]) => [x, y, fogo, viva ? 1 : 0, 0]).concat(bolasDesenho);
+    while (bolas3.length < todas.length) { const m = new THREE.Mesh(M3.G('bolaq', () => new THREE.SphereGeometry(1, 12, 10)), M3.mat('#ffd60a')); m.castShadow = true; R.cena.add(m); bolas3.push(m); }
+    bolas3.forEach((m, i) => {
+      const d = todas[i]; m.visible = !!d; if (!d) return;
+      const quente = d[2] && d[2] !== 2; m.material = M3.mat(d[2] === 2 ? '#ff2d2d' : quente ? '#ff5a1f' : d[3] || d[4] ? '#ffd60a' : '#c9a23a');
+      m.scale.setScalar(12); m.position.set(d[0], d[4] ? 27 : 12 + (d[3] ? 10 + Math.sin(t * 9 + d[0]) * 3 : 0), d[1]);
+    });
+    R.ren.render(R.cena, cam);
+  }
+  function desenharEfeitos(agora, dt) { // por cima do 3D
+    efeitos = efeitos.filter(e => agora - e.em < e.dura);
+    const pu = M3.escala(R, R.alvo.x, R.alvo.z);
+    for (const e of efeitos) {
+      const t = (agora - e.em) / e.dura; ctx.globalAlpha = 1 - t * t;
+      if (e.k === 'p') { e.x += e.vx * dt; e.y += e.vy * dt; e.vx *= .96; e.vy *= .96; const c = px3(e.x, 18 + t * 20, e.y); ctx.fillStyle = e.cor; ctx.beginPath(); ctx.arc(c[0], c[1], Math.max(1, e.r * (1 - t * .5) * pu), 0, 7); ctx.fill(); }
+      else if (e.k === 'onda') { ctx.strokeStyle = e.cor; ctx.lineWidth = 6 * (1 - t); anel3(e.x, e.y, 10 + e.r * t); ctx.stroke(); }
+      else { const c = px3(e.x, 50, e.y); escrever(e.texto, c[0], c[1] - t * 60, e.tam * (1 + (1 - t) * .3), e.cor); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function desenhar() {
     if (!ativo) return;
     requestAnimationFrame(desenhar);
     const W = tela.width, H = tela.height;
-    ctx.fillStyle = '#1b1410'; ctx.fillRect(0, 0, W, H);
+    ctx.clearRect(0, 0, W, H);
+    const fundoTxt = txt => { ctx.fillStyle = '#1b1410'; ctx.fillRect(0, 0, W, H); escrever(txt, W / 2, H / 2, 28); };
+    if (!window.THREE) return fundoTxt('Carregando 3D…');
+    if (!R) { try { R = M3.criar(tela, { fundo: '#1b1410', cx: arena.w / 2, cz: arena.h / 2, sw: 640, sd: 480 }); R.alvo = new THREE.Vector3(arena.w / 2, 0, arena.h / 2); } catch (e) { ativo = false; alert('Seu navegador não conseguiu ligar o 3D (WebGL).'); return; } }
+    R.canvas.style.display = 'block';
     const meu = estado?.jogadores.find(j => j.id === eu);
-    if (!meu) return;
-    const z = Math.max(0.5, Math.min(1.2, W / 1100, H / 700));
-    // câmera segue o jogador sem sair da quadra; se couber inteira, fica centralizada
-    const eixo = (pos, tamTela, tam) => tam * z <= tamTela ? (tam - tamTela / z) / 2 : Math.max(-20, Math.min(tam + 20 - tamTela / z, pos - tamTela / 2 / z));
-    const cx = eixo(meu.x, W, arena.w), cy = eixo(meu.y, H, arena.h);
-    window.centroJogador = [(meu.x - cx) * z, (meu.y - cy) * z]; // o controle mira a partir do jogador
-    if (!toque) ang = Math.atan2(mouse.y / z + cy - meu.y, mouse.x / z + cx - meu.x);
+    if (!meu) return fundoTxt('Conectando…');
+    if (!R.montado) montar3d();
+    const agora = performance.now(), tempo = agora / 1000, dt = Math.min(.05, (agora - antes) / 1000 || 0); antes = agora;
+    if (!toque && camModo !== 2) { const f = M3.chao(R, mouse.x, mouse.y); if (f) ang = Math.atan2(f[1] - meu.y, f[0] - meu.x); } // usa a câmera do quadro anterior
+    window.centroJogador = px3(meu.x, 0, meu.y).slice(0, 2); // o controle mira a partir do jogador
     const puxada = estilingue.ler() || final;
     if (puxada) ang = puxada.ang;
-    const agora = performance.now(), tempo = agora / 1000;
-
-    const dt = Math.min(.05, (agora - antes) / 1000 || 0); antes = agora;
-    ctx.save();
-    ctx.scale(z, z);
-    ctx.translate(-cx + (tremor > 0 ? (Math.random() - .5) * tremor : 0), -cy + (tremor > 0 ? (Math.random() - .5) * tremor : 0));
-    tremor = Math.max(0, tremor - dt * 50);
-    quadra();
-    estado.itens.forEach(([x, y, tipo]) => A.item(ctx, x, y, PODERES[tipo].icone, tempo));
+    atualizar3d(meu, dt, tempo, agora);
+    const pu = M3.escala(R, meu.x, meu.y);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    estado.itens.forEach(([x, y, tipo]) => { const sobe = 16 + Math.sin(tempo * 4 + x) * 3, c = px3(x, sobe, y), r = (20 + Math.sin(tempo * 6) * 2) * pu; ctx.fillStyle = '#ffe66d55'; ctx.beginPath(); ctx.arc(c[0], c[1], r * 1.25, 0, 7); ctx.fill(); ctx.fillStyle = '#fff8dc'; ctx.strokeStyle = '#14170f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 7); ctx.fill(); ctx.stroke(); ctx.font = `${Math.round(r * 1.2)}px system-ui`; ctx.fillStyle = '#000'; ctx.fillText(PODERES[tipo].icone, c[0], c[1] + 1); });
+    ctx.textBaseline = 'alphabetic';
     for (const j of estado.jogadores) {
-      const p = posicoes[j.id] ||= { x: j.x, y: j.y, andou: 0 };
-      if (p.x !== j.x || p.y !== j.y) Object.assign(p, { x: j.x, y: j.y, andou: agora });
-      const mira = j.id === eu ? ang : j.ang;
-      if (j.id === eu) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(j.x, j.y, 27, 0, 7); ctx.stroke(); }
-      if (j.agarra) { ctx.strokeStyle = '#7dff9b'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(j.x, j.y, 30, mira - 1.35, mira + 1.35); ctx.stroke(); }
-      ctx.fillStyle = '#0004'; ctx.beginPath(); ctx.ellipse(j.x, j.y + 16, 22, 10, 0, 0, 7); ctx.fill();
-      ctx.globalAlpha = j.fora ? 0.7 : 1;
-      A.jogador(ctx, { x: j.x, y: j.y, ang: mira, cor: CORES[j.time], andando: agora - p.andou < 120, tempo, queimada: true });
-      ctx.globalAlpha = 1;
-      if (j.mao) {
-        bola(j.x + Math.cos(mira) * 22, j.y + Math.sin(mira) * 22, j.prox === 'fogo');
-        if (j.mao < 1.5) escrever(Math.ceil(j.mao), j.x + 30, j.y - 24, 18, '#ffd60a');
-      }
-      if (j.escudo) { ctx.strokeStyle = '#7fd4ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(j.x, j.y, 25, 0, 7); ctx.stroke(); }
+      const mira = j.id === eu ? ang : j.ang, c = px3(j.x, 62, j.y);
+      if (j.id === eu && camModo !== 2) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; anel3(j.x, j.y, 27); ctx.stroke(); }
+      if (j.agarra) { ctx.strokeStyle = '#7dff9b'; ctx.lineWidth = 6; anel3(j.x, j.y, 32); ctx.stroke(); }
+      if (j.mao && j.mao < 1.5) escrever(Math.ceil(j.mao), c[0] + 30 * pu, c[1] + 20 * pu, 18, '#ffd60a');
       if (j.carga > 0) { // força do arremesso
-        ctx.fillStyle = '#000a'; ctx.fillRect(j.x - 22, j.y + 28, 44, 8);
-        ctx.fillStyle = j.carga >= 1 ? '#ff5a4f' : '#ffd60a'; ctx.fillRect(j.x - 21, j.y + 29, 42 * j.carga, 6);
-        if (j.carga >= 1 && j.id === eu) escrever('FORTE!', j.x, j.y + 52, 14, '#ff5a4f');
-        if (j.id === eu) { ctx.setLineDash([8, 8]); ctx.strokeStyle = '#fff7'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(j.x + Math.cos(mira) * 36, j.y + Math.sin(mira) * 36); ctx.lineTo(j.x + Math.cos(mira) * (150 + 450 * j.carga), j.y + Math.sin(mira) * (150 + 450 * j.carga)); ctx.stroke(); ctx.setLineDash([]); }
+        const b = px3(j.x, 0, j.y), lw = 44 * Math.max(.8, pu);
+        ctx.fillStyle = '#000a'; ctx.fillRect(b[0] - lw / 2, b[1] + 16, lw, 8);
+        ctx.fillStyle = j.carga >= 1 ? '#ff5a4f' : '#ffd60a'; ctx.fillRect(b[0] - lw / 2 + 1, b[1] + 17, (lw - 2) * Math.min(1, j.carga), 6);
+        if (j.carga >= 1 && j.id === eu) escrever('FORTE!', b[0], b[1] + 42, 14, '#ff5a4f');
+        if (j.id === eu && camModo !== 2) { const a = px3(j.x + Math.cos(mira) * 36, 20, j.y + Math.sin(mira) * 36), d = px3(j.x + Math.cos(mira) * (150 + 450 * j.carga), 20, j.y + Math.sin(mira) * (150 + 450 * j.carga)); ctx.setLineDash([8, 8]); ctx.strokeStyle = '#fff7'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(d[0], d[1]); ctx.stroke(); ctx.setLineDash([]); }
       }
       const nome = (j.prox ? PODERES[j.prox].icone : '') + (j.turbo ? '⚡' : '') + j.nome;
       ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center';
       const largo = ctx.measureText(nome).width + 12;
-      ctx.fillStyle = CORES[j.time] + 'cc'; ctx.beginPath(); ctx.roundRect(j.x - largo / 2, j.y - 46, largo, 20, 10); ctx.fill();
-      ctx.fillStyle = j.id === eu ? '#ffe14d' : '#fff'; ctx.fillText(nome, j.x, j.y - 31);
+      ctx.fillStyle = CORES[j.time] + 'cc'; ctx.beginPath(); ctx.roundRect(c[0] - largo / 2, c[1] - 16, largo, 20, 10); ctx.fill();
+      ctx.fillStyle = j.id === eu ? '#ffe14d' : '#fff'; ctx.fillText(nome, c[0], c[1] - 1);
     }
-    estado.bolas.forEach(([x, y, viva, , fogo, vx, vy]) => bola(x, y, fogo, viva, vx, vy));
     desenharEfeitos(agora, dt);
-    ctx.restore();
 
     const vivos = t => estado.jogadores.filter(j => j.time === t && !j.fora).length;
     const t = Math.ceil(estado.tempo);
@@ -252,6 +293,8 @@
     ctx.fillStyle = CORES[0]; ctx.fillRect(W / 2 - 170, 14, 5, 42); ctx.fillStyle = CORES[1]; ctx.fillRect(W / 2 + 165, 14, 5, 42);
     escrever(`${estado.placar[0]}  x  ${estado.placar[1]}`, W / 2, 34, 24);
     escrever(`rodadas · ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`, W / 2, 55, 13);
+    if (camModo === 2) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(W / 2 - 10, H / 2); ctx.lineTo(W / 2 + 10, H / 2); ctx.moveTo(W / 2, H / 2 - 10); ctx.lineTo(W / 2, H / 2 + 10); ctx.stroke(); }
+    if (!toque && !celular) { ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffffffaa'; ctx.fillText(`C: câmera (${['normal', 'alta', '1ª pessoa'][camModo]}) · Shift: pular`, W / 2, H - 76); }
     escrever('Queime todos da outra quadra. No fim do tempo, vence quem tiver mais gente.', W / 2, 104, 13, '#fff', W - 20);
     [0, 1].forEach(time => { // uma bolinha por jogador: cheia = em quadra, vazia = no cemitério
       const gente = estado.jogadores.filter(j => j.time === time).slice(0, 10), x0 = time ? W / 2 + 160 - gente.length * 13 : W / 2 - 160;
@@ -277,23 +320,32 @@
     Object.keys(teclas).forEach(k => teclas[k] = false);
     estilingue.de = final = null;
     clearInterval(timer);
+    camModo = 0; document.exitPointerLock?.();
     tela.style.display = 'none';
+    if (R) { R.ren.dispose(); R.ren.forceContextLoss(); R.canvas.remove(); R = null; P3.clear(); bolas3 = []; cache = null; } // o 3D recomeça limpo
     $('agarra').style.display = 'none';
     $('mudo').hidden = true;
     S.trilha?.(false);
+  }
+
+  // primeira pessoa: W/S andam para onde você olha, A/D para os lados (o servidor só entende norte/sul/leste/oeste)
+  function relativas() {
+    const fx = Math.cos(ang), fy = Math.sin(ang), f = (teclas.w ? 1 : 0) - (teclas.s ? 1 : 0), r = (teclas.d ? 1 : 0) - (teclas.a ? 1 : 0);
+    const vx = fx * f - fy * r, vy = fy * f + fx * r;
+    return { w: vy < -.38, s: vy > .38, a: vx < -.38, d: vx > .38 };
   }
 
   jogos.queimada = {
     iniciar() {
       if (ativo) return;
       ativo = true; efeitos = []; tremor = 0; cache = null; estado = null; avisos = []; destaque = null; posicoes = {}; agarrar = cliqueRapido = false;
-      tela.style.display = 'block';
+      tela.style.display = 'block'; M3.carregar();
       if (celular) $('agarra').style.display = 'block';
       $('mudo').hidden = false;
       S.trilha?.(true, 'quadra');
       timer = setInterval(() => {
         const puxada = estilingue.ler() || final;
-        enviar({ t: 'input', ...teclas, tiro: teclas.tiro || cliqueRapido, pega: agarrar, ang, ...(puxada && { tiro: true, ang: puxada.ang, forca: puxada.forca }) });
+        enviar({ t: 'input', ...teclas, ...(camModo === 2 ? relativas() : {}), tiro: teclas.tiro || cliqueRapido, pega: agarrar, ang, ...(puxada && { tiro: true, ang: puxada.ang, forca: puxada.forca }) });
         if (final && !--final.vezes) final = null;
         cliqueRapido = agarrar = false;
       }, 1000 / 30);

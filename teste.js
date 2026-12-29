@@ -99,6 +99,10 @@ assert.notStrictEqual(h(1), h(2));
   const r = spawnSync(process.execPath, ['teste-macaco.js'], { cwd: __dirname, stdio: 'inherit' });
   assert.strictEqual(r.status, 0, 'macaco falhou');
   assert.strictEqual(spawnSync(process.execPath, ['teste-barco.js'], { cwd: __dirname, stdio: 'inherit' }).status, 0, 'barco falhou');
+  assert.strictEqual(spawnSync(process.execPath, ['teste-pernilongo.js'], { cwd: __dirname, stdio: 'inherit' }).status, 0, 'pernilongo falhou');
+  assert.strictEqual(spawnSync(process.execPath, ['teste-canhao.js'], { cwd: __dirname, stdio: 'inherit' }).status, 0, 'canhao falhou');
+  assert.strictEqual(spawnSync(process.execPath, ['teste-mundo.js'], { cwd: __dirname, stdio: 'inherit' }).status, 0, 'mundo falhou');
+  assert.strictEqual(spawnSync(process.execPath, ['teste-guerra.js'], { cwd: __dirname, stdio: 'inherit' }).status, 0, 'guerra falhou');
   assert.strictEqual(spawnSync(process.execPath, ['teste-equilibrio.js'], { cwd: __dirname, stdio: 'inherit' }).status, 0, 'equilíbrio dos carros falhou');
 }
 
